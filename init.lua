@@ -154,7 +154,7 @@ end
 
 bootScripts = nil
 bootNames = nil
-if polaris.config and polaris.config["debug"] ~= true then _G.status = nil end
+if polaris.config["debug"] ~= true then _G.status = nil end
 
 -- Enter scheduler loop
 -- No matter what you do, no matter how hard you try you will always be in a busy loop lmao

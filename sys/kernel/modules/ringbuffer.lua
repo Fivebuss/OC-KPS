@@ -34,11 +34,13 @@ function ring:stream(tag)
     local partial = ""
     local ringBuffer = {}
 
+    local function pushLine(line)
+        buffer:push(tag, line)
+        return ""
+    end
+
     function ringBuffer:write(...)
-        partial = (partial .. table.concat({ ... })):gsub("([^\n]*)\n", function(line)
-            buffer:push(tag, line)
-            return ""
-        end)
+        partial = (partial .. table.concat({ ... })):gsub("([^\n]*)\n", pushLine)
         return true
     end
 

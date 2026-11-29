@@ -10,10 +10,11 @@ local readline = {}
 readline.__index = readline
 
 local function defaultMaxLen()
-	local v = polaris and polaris.config and polaris.config["ksh_history_length"]
+	local v = polaris.config["ksh_history_length"]
 	if type(v) == "number" and v > 0 then
 		return math.floor(v)
 	end
+
 	return 16
 end
 

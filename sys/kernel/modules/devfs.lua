@@ -28,12 +28,7 @@ local dcache, pcache = {}, {}
 local adapters = {}
 devfs.adapters = adapters
 
-local default_adapter_dirs = { "/sys/drivers/adapters" }
-
-local function adapter_dirs()
-    local cfg = polaris and polaris.config and polaris.config["devfs.adapterDirs"]
-    return type(cfg) == "table" and cfg or default_adapter_dirs
-end
+local adapter_dirs = { "/sys/adapters" }
 
 local adapter_api = {}
 
@@ -86,6 +81,7 @@ function adapter_api.create_toggle(read, write, switch)
         end
     }
 end
+
 -- I think links may be broken though I am unsure
 function adapter_api.make_link(list, addr, prefix, bOmitZero)
     prefix = prefix or ""
@@ -103,7 +99,7 @@ function adapters.get(ptype)
     checkArg(1, ptype, "string")
     if dcache[ptype] == nil then
         local adapter = false
-        for _, dir in ipairs(adapter_dirs()) do
+        for _, dir in ipairs(adapter_dirs) do
             local loader = loadfile(dir .. "/" .. ptype .. ".lua", "bt", _G)
             if loader then
                 local ok, loaded = pcall(loader, adapter_api)
@@ -494,7 +490,8 @@ function devfs.new()
             return nil, "bad file handle"
         elseif type(m) == "table" then
             local mm = getmetatable(m)
-            assert(mm and mm.__call, string.format("FILE handle [%s] method defined, but is not callable", tostring(method)))
+            assert(mm and mm.__call,
+                string.format("FILE handle [%s] method defined, but is not callable", tostring(method)))
         end
         return m(handle, ...)
     end

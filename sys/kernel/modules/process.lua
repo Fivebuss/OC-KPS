@@ -27,29 +27,7 @@ local io = require("io")
 
 local process = {}
 
-process.SIG = {
-    INT  = "INT",
-    KILL = "KILL",
-    TSTP = "TSTP",
-    CONT = "CONT",
-    HUP  = "HUP",
-    CHLD = "CHLD", -- Yes I know not a handler bite me
-    QUIT = "QUIT",
-    TTIN = "TTIN",
-    TTOU = "TTOU",
-    PIPE = "PIPE",
-
-    [1]  = "HUP",
-    [2]  = "INT",
-    [3]  = "QUIT",
-    [9]  = "KILL",
-    [13] = "PIPE",
-    [17] = "CHLD",
-    [18] = "CONT",
-    [20] = "TSTP",
-    [21] = "TTIN",
-    [22] = "TTOU",
-}
+process.SIG = scheduler.SIG
 
 -- omg process groups, but per-user this time
 process.GID = {
@@ -57,7 +35,6 @@ process.GID = {
     USER = 2, -- default
     FG   = 3,
     BG   = 4,
-    MISM = 5, -- "mismanaged" see above
 }
 
 local GIDSET = {}
@@ -67,7 +44,7 @@ end
 
 local KERNEL_UID = 0
 local DEFAULT_GID = process.GID.USER
-local MAX_UNPRIV_GID = process.GID.MISM -- 6-8 unused
+local MAX_UNPRIV_GID = process.GID.BG -- 6-8 unused
 
 local function signalName(sig)
     if type(sig) == "number" then return process.SIG[sig] or sig end
@@ -85,8 +62,8 @@ local function writeErrTo(pid, text)
     local err = t and t[2]
     if err then
         pcall(function() err:write(text .. "\n") end)
-    elseif klog then
-        klog(text)
+    elseif polaris.log then
+        polaris.log(text)
     end
 end
 
@@ -221,7 +198,7 @@ end
     ppid, parent process id, or set to false to be kernel owned
     uid, defaults to self or kernel
     gid, one of process.GID. inherits from parent if same uid,
-        else SVC for uid 0 and USER for everyone else
+        or goes into USER
     onOrphaned function
 --]]
 function process.spawn(fn, opts)
@@ -280,6 +257,8 @@ function process.spawn(fn, opts)
         if opts.onExit then
             opts.onExit(success, reason, ...)
         end
+        process.closeAll(pid)
+        processIO[pid] = nil
         -- Scheduler forgot it so did we
         table_[pid] = nil
     end, opts.label, opts.handlers)
@@ -555,26 +534,6 @@ function process.killGroup(uid, gid)
     end
 
     return count
-end
-
--- MISM, it can happen at a weird time of course
-function process.reapGroup(uid, gid)
-    isKernel()
-    local pending = pendingGroupKill[uid] and pendingGroupKill[uid][gid]
-    if not pending then return {} end
-
-    local survivors = {}
-    for pid in pairs(pending) do
-        local entry = table_[pid]
-        if entry and entry.uid == uid and entry.gid == gid then
-            -- It refused to die
-            process.setGroup(pid, process.GID.MISM)
-            survivors[#survivors + 1] = pid
-        end
-    end
-
-    pendingGroupKill[uid][gid] = nil
-    return survivors
 end
 
 -- Exit the active process from inside

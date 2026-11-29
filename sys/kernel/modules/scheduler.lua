@@ -70,7 +70,7 @@ local orderHoles = 0
 -- Recycle pool for thread records
 local pool = {}
 local poolCount = 0
-local MAX_POOL = 64
+local MAX_POOL = polaris.config["scheduler_max_thread_pool"] or 64
 
 local coroutine_resume = coroutine.resume
 local coroutine_create = coroutine.create
@@ -247,9 +247,10 @@ local function runHandle(t, cid, sig, ...)
     local ok, err = pcall(h, cid, sig, ...)
     activeCid = prev
 
-    if not ok and klog then
-        klog("Scheduler: signal handle error (" .. sig .. ") | " .. tostring(err))
+    if not ok and polaris.log then
+        polaris.log("Scheduler: signal handle error (" .. sig .. ") | " .. tostring(err))
     end
+
     return true
 end
 
@@ -814,7 +815,7 @@ local function tick(...)
                     end
                     notifyChildExit(parent, cid, true, exitCode)
                 elseif not ok then
-                    if klog then klog("Scheduler: tick failure: coroutine error! | " .. tostring(a)) end
+                    if polaris.log then polaris.log("Scheduler: tick failure: coroutine error! | " .. tostring(a)) end
                     local onExit = t.onExit
                     local parent = reap(cid, t)
                     if onExit then onExit(false, a) end

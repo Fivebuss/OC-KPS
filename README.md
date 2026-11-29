@@ -16,7 +16,7 @@
 * A real sleep that is not the busy-wait polling nonsense like openOS does. It just suspends a coroutine and tell's scheduler to wake it up
 * devfs (Similiar to openOS) and procfs
 * because of how pullSignal works, the actual lua GC runs automatically every so often
-* ~210k memory usage for all this! Yes. More than double openOS's 'minimum'. Yikes\
+* ~220k memory usage for all this! Yes. More than double openOS's 'minimum'. Yikes\
 Though if you look at everything here, it makes sense why. I hope
 * neat name
 

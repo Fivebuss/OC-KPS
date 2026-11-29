@@ -67,7 +67,7 @@ polaris.io = require("io")
 
 -- Initialize kernel modules
 polaris.scheduler = require("scheduler")
-local interval = polaris.config["interval"] or 0.05
+local interval = polaris.config["scheduler_tick_interval"] or 0.05
 polaris.scheduler.interval = interval
 
 polaris.scheduler.handler = polaris.scheduler.init(event_internals, interval)
@@ -81,8 +81,6 @@ local function log(...)
     if status == true and debugMode == true then status(...) end
     polaris.log(...)
 end
-
-if debugMode == true then function _G.klog(...) log(...) end end
 
 log("klog initialized for polaris kernel version " .. tostring(polaris.version.kernel))
 log("Registered base modules: buffer, io, process, config, scheduler, log")
@@ -114,10 +112,14 @@ polaris.devfs = require("devfs")
 polaris.devfs.mount(polaris.config["devroot"] or "/dev")
 polaris.devfs.register(polaris.devfs.proxy)
 log("Registered module: devfs\ndevfs: mounted devfs to /dev")
-polaris.procfs = require("procfs")
-polaris.procfs.register(polaris.devfs)
-filesystem.mount(filesystem.internal.proxy("/dev/proc", { bind = true }), "/proc")
-log("Registered module: procfs\nprocfs: mounted procfs to /dev/proc and /proc")
+if polaris.config["kernel_use_procfs"] then
+    polaris.procfs = require("procfs")
+    polaris.procfs.register(polaris.devfs)
+    filesystem.mount(filesystem.internal.proxy("/dev/proc", { bind = true }), "/proc")
+    log("Registered module: procfs\nprocfs: mounted procfs to /dev/proc and /proc")
+else
+    package.preload["procfs"] = nil
+end
 
 -- Mount tmp
 if computer.tmpAddress() then
