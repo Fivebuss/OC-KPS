@@ -35,8 +35,8 @@ local function readStdin()
         local line, _, noNewline = io.read("l")
         if not line or stopLoop then break end
 
-        io.write(noNewline and line or (line .. "\n"))
-        io.flush()
+        if not io.write(noNewline and line or (line .. "\n")) then break end
+        if not io.flush() then break end
 
         coroutine.yield()
     end

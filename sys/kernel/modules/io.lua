@@ -335,6 +335,14 @@ local function pipeWake(self, uidField)
     end
 end
 
+-- SIGPIPE yes I kinda need this
+local function brokenPipe(self)
+    local sched = self._scheduler
+    local pid = sched and sched.activeThread and sched.activeThread()
+    if pid and sched.signal then sched.signal(pid, "PIPE") end
+    return false
+end
+
 -- So nothing is rebuilt
 local function pipeCompact(self)
     while self._buf[self._head] ~= nil and self._headOffset >= #self._buf[self._head] do
@@ -352,8 +360,7 @@ end
 -- Returns false if the reader has closed their end (broken pipe?)
 function pipeMt.__index:write(...)
     if self._closedRead then
-        --print("[DEBUG] pipe write closed reader")
-        return false -- nobody's listening
+        return brokenPipe(self)
     end
 
     local n = select("#", ...)
@@ -382,7 +389,7 @@ function pipeMt.__index:write(...)
     end
 
     if self._closedRead then
-        return false
+        return brokenPipe(self)
     end
 
     return true

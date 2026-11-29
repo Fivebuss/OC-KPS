@@ -1,22 +1,32 @@
 -- /bin/free.lua
+local args = { ... }
 local total = computer.totalMemory()
-local free  = computer.freeMemory()
-local used  = total - free
+local free = computer.freeMemory()
 
-for _, a in ipairs(args or {}) do
+for _, a in ipairs(args) do
     if a == "--help" then
         io.writeln("Usage: free [-b] [-k] [-m] [-h] [-L]")
-        io.writeln("Shows memory information, including that which has not been GC collected")
+        io.writeln("Shows memory information, including uncollected")
         io.writeln("  -b shows values in bytes (default)")
         io.writeln("  -k shows values in KiB")
         io.writeln("  -m shows values in MiB")
         io.writeln("  -h Human readable format")
         io.writeln("  -L shows everything on one line")
+        io.writeln("The usable section contains the actual maximum free ram regardless of GC!")
         os.exit(0)
     end
 end
 
-local flag = args and args[1] or nil
+-- GC trick to get before and after
+local usable = free
+
+for _ = 1, 10 do
+    usable = math.max(usable, computer.freeMemory())
+    computer.pullSignal(0)
+end
+
+local used = total - usable
+local flag = args[1]
 
 local function fmt(bytes)
     if not flag or flag == "-b" then
@@ -43,13 +53,31 @@ end
 
 local t = fmt(total)
 if not t then return end
-local u = fmt(used)
+
+local u = fmt(total - free)
 local f = fmt(free)
 
+local ut = fmt(total)
+local uu = fmt(total - usable)
+local uf = fmt(usable)
+
+-- Better format maybe
 if flag == "-L" then
-    io.writeln(string.format("Total: %s  Used: %s  Free: %s", t, u, f))
+    io.writeln(string.format(
+        "Memory: Total: %s Used: %s Free: %s Usable: Total: %s Used: %s Free: %s",
+        t, u, f, ut, uu, uf
+    ))
 else
-    io.writeln(string.format("%-8s %13s", "Total", t))
-    io.writeln(string.format("%-8s %13s", "Used",  u))
-    io.writeln(string.format("%-8s %13s", "Free",  f))
+    io.writeln(string.format(
+        "%-10s %13s %13s %13s",
+        "", "Total", "Used", "Free"
+    ))
+    io.writeln(string.format(
+        "%-10s %13s %13s %13s",
+        "Memory:", t, u, f
+    ))
+    io.writeln(string.format(
+        "%-10s %13s %13s %13s",
+        "Usable:", ut, uu, uf
+    ))
 end

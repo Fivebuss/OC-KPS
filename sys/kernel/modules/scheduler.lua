@@ -34,11 +34,13 @@ scheduler.SIG = {
     QUIT = "QUIT", -- CTRL+\
     TTIN = "TTIN", -- Tried to read term input (cat probably)
     TTOU = "TTOU", -- Tried to write to terminal when suspended
+    PIPE = "PIPE", -- call a plumber
 
     [1]  = "HUP",
     [2]  = "INT",
     [3]  = "QUIT",
     [9]  = "KILL",
+    [13] = "PIPE",
     [17] = "CHLD",
     [18] = "CONT",
     [20] = "TSTP",
@@ -260,8 +262,8 @@ function scheduler.signal(cid, sig, ...)
     local t = threads[cid]
     if not t then return false end
 
-    -- No you cannot handle kill lol
     if sig == scheduler.SIG.KILL then
+        runHandle(t, cid, sig, ...)
         return scheduler.kill(cid)
     end
 
@@ -299,7 +301,7 @@ function scheduler.signal(cid, sig, ...)
     t.pendingSignal = sig
     t.signalArgs = { ... }
 
-    if not handled and (sig == scheduler.SIG.INT or sig == scheduler.SIG.HUP) then
+    if not handled and (sig == scheduler.SIG.INT or sig == scheduler.SIG.HUP or sig == scheduler.SIG.PIPE) then
         -- Im so kind, I give it one more resume to deal with cleanup by default
         t.cancelled = true
         t.condemned = true
@@ -337,7 +339,8 @@ function scheduler.setHandler(cid, sig, fn)
     if type(sig) == "number" then sig = scheduler.SIG[sig] or sig end
     local t = threads[cid]
     if not t then return false end
-    if sig == scheduler.SIG.KILL or not SIGSET[sig] then return false end
+    local parentKill = sig == scheduler.SIG.KILL and activeCid ~= nil and t.parent == activeCid
+    if (sig == scheduler.SIG.KILL and not parentKill) or not SIGSET[sig] then return false end
     checkArg(3, fn, "function", "nil")
 
     t.handlers = t.handlers or {}
@@ -454,13 +457,13 @@ function scheduler.spawn(fn, onExit, label, handlers)
     t.lastSignalArgs = nil
     t.condemned = false
     t.handlers = nil
+    t.parent = activeCid
 
     if handlers then
         for k, fn in pairs(handlers) do
             scheduler.setHandler(cid, k, fn)
         end
     end
-    t.parent = activeCid
     t.label = label or "?"
     t.spawnedAt = computer_uptime()
     t.stopped = nil

@@ -10,7 +10,7 @@ local filesystem = require("filesystem")
 polaris = {} -- global
 polaris.version = {}
 polaris.version.os = _G._OSVERSION
-polaris.version.kernel = "0.6"
+polaris.version.kernel = "0.7"
 _G._OSVERSION = nil
 polaris.syscalls = {}
 polaris.config = {}
@@ -43,9 +43,10 @@ do
 end
 
 local debugMode = polaris.config["debug"]
+local useCompiled = polaris.config["kernel_use_compiled_modules"]
 
 -- Load the compiled kmodules instead of the source
-if not debugMode then
+if not debugMode and useCompiled then
     do
         local bundle = dofile("/sys/kernel/kmodules.lua")
         for name, src in pairs(bundle) do

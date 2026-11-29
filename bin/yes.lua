@@ -43,7 +43,7 @@ local out = str .. suffix
 
 if modeChunk then
     while not stopLoop do
-        io.write(out)
+        if not io.write(out) then break end
         coroutine.yield()
     end
 else
@@ -52,7 +52,7 @@ else
         buffer = buffer .. out
         if #buffer >= 16 then
             coroutine.yield()
-            io.write(buffer)
+            if not io.write(buffer) then break end
             buffer = ""
         end
     end

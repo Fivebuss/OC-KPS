@@ -115,6 +115,20 @@ else
     status(kstat)
 end
 
+local fmem = computer.freeMemory
+local total = computer.totalMemory()
+local mem
+
+for _ = 1, 10 do
+    computer.pullSignal(0)
+    mem = fmem()
+end
+
+local reserved = total - mem
+
+polaris.analytics.kmem = reserved
+polaris.log("Kernel is using " .. reserved .. " bytes of ram")
+
 status("Executing stage 2 boot")
 
 -- Now that things have been prepared

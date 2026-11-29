@@ -12,3 +12,6 @@ if package.loaded["tty"] ~= nil then
 else
     status("login shell failed to load: No tty")
 end
+
+local syslog = require("syslog")
+syslog("02_console.lua", syslog.info, "Bootscripts finished, handing off to init.lua")

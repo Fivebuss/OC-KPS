@@ -1,6 +1,6 @@
 -- /lib/syslog.lua
--- syslog("function or name", level, "message")
-local process = require("process")
+-- syslog("function or name", level, "message", timestamp)
+local process = polaris.process
 
 local syslog = {}
 syslog.emergency = 0
@@ -13,10 +13,14 @@ syslog.info = 6
 syslog.debug = 7
 
 setmetatable(syslog, {
-    __call = function(_, func, level, message)
-        local cmd = process.get(process.activeThread()).cmd
+    __call = function(_, func, level, message, timestamp)
+        local thread = process.get(process.activeThread())
+        local cmd = thread and thread.cmd or "kinit"
+
         level = level or syslog.info
-        computer.pushSignal("syslog", cmd, func, level, message)
+        timestamp = timestamp or computer.uptime()
+
+        computer.pushSignal("syslog", cmd, func, level, message, timestamp)
     end
 })
 

@@ -10,7 +10,7 @@ local recursive      = false
 local noPreserveRoot = false
 local targets        = {}
 
-local arglist = args or {}
+local arglist        = args or {}
 
 for opt, val in getopt(arglist, "frRPH", { ["recursive"] = "r", ["no-preserve-root"] = "P", ["help"] = "H" }) do
     if opt == "f" then
@@ -60,7 +60,7 @@ local function needsForce(path)
     return false
 end
 
-local DRY_RUN = true
+local DRY_RUN = false
 
 for _, rawTarget in ipairs(targets) do
     local full = filesystem.canonical(console.resolvePath(console.currPath(), rawTarget))

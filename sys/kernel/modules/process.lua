@@ -37,11 +37,13 @@ process.SIG = {
     QUIT = "QUIT",
     TTIN = "TTIN",
     TTOU = "TTOU",
+    PIPE = "PIPE",
 
     [1]  = "HUP",
     [2]  = "INT",
     [3]  = "QUIT",
     [9]  = "KILL",
+    [13] = "PIPE",
     [17] = "CHLD",
     [18] = "CONT",
     [20] = "TSTP",

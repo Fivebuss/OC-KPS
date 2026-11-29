@@ -43,16 +43,19 @@ local function prepareHalt(signal, keepUid)
 
     -- Il be nice, you can have some time to shutdown
     local deadline = computer.uptime() + 2
-    while computer.uptime() < deadline and scheduler.threadCount() > 2 do
-        status("Scheduler did not finish!")
-        polaris.scheduler.yield()
+    if computer.uptime() < deadline and scheduler.threadCount() > 2 then
+        status("Scheduler has withstanding threads!")
+
+        while computer.uptime() < deadline and scheduler.threadCount() > 2 do
+            polaris.scheduler.yield()
+        end
     end
     status("Sending SIGKILL to all processes")
     -- Not all the time though
     scheduler.killAll(keep)
     scheduler.cleanup(event)
-    status("Terminating event handlers")
-    computer.pullSignal()
+    status("Scheduler handler termination")
+    computer.pullSignal(0)
     scheduler.deinit(event, scheduler.handler)
     event.pushSignal("Halt")
     status("<--System shutdown-->")
@@ -115,7 +118,7 @@ end
 -- Syscalls themselves
 polaris.syscalls.shutdown = function(ctx)
     prepareHalt("shutdown", ctx and ctx.caller)
-    --computer.shutdown()
+    computer.shutdown()
 end
 
 polaris.syscalls.reboot = function(ctx)

@@ -5,17 +5,19 @@
 ### WIP! This is very early in development. There is no installer, and the kernel + userspace are quite lacking and unoptimized
 ### Polaris kernel features:
 * A scheduler and process setup, for real (No, I did not do the '''preemptive''' load() trick, too jank even for me)
-* A meh Console/tty/terminal emulator stack. Multiple-gpus and decent performance however
-* A ''better'' i/o system, it combines pipes into it and concurrent stuff, some optimizations. Potentially buggy? Yet to find out in long run
+* Each process gets their own _ENV, and it's easily manageable
+* Easy IPC and signal/handler system
+* i/o that allows for pipes that can disconnect for real (""backpressure"")
 * ^ By extension, stdio is real. Stop using print()!!!
-* garbage config and logging system
 * RC style services
-* Easy IPC and signal system. And some easy ways to handle signals
+* A console/term/tty stack that supports multiple gpus
+* Garbage config and logging system
 * Extremely fast boot (<2 seconds for one gpu*)
-* A real sleep that is not the busy-wait polling nonsense like openOS does. It just suspends a coroutine and tell's scheduler to wake it upz
-* Each process get's their own _ENV but it's easily manageable
-* devfs + procfs are different than openOS (and actually exist for the latter)
-* because of how pullSignal works, the actual lua GC runs *every few centuries* by itself
+* A real sleep that is not the busy-wait polling nonsense like openOS does. It just suspends a coroutine and tell's scheduler to wake it up
+* devfs (Similiar to openOS) and procfs
+* because of how pullSignal works, the actual lua GC runs automatically every so often
+* ~210k memory usage for all this! Yes. More than double openOS's 'minimum'. Yikes\
+Though if you look at everything here, it makes sense why. I hope
 * neat name
 
 ### Userspace
@@ -24,7 +26,7 @@
 * Syntax
   * Most of posix and bash extensions like brace expansion
   * Missing some though. I have too many to list and lack too many to list either
-  * tldr; better than openOS by 50 miles, (We dont talk about 20k memory cost for this...)
+  * tldr; better than openOS by 50 miles, and 50 times the memory usage
 * General
   * Exit codes
   * An actual shell pipeline that isn't sequential
@@ -58,7 +60,7 @@
   * a tar archiver and unarchiver. It's pretty neat, thanks mpmxyz
   * Some system-specific tools
   * Other misc things that aren't worth mentioning
-* Alot of ram use. Seriously, alot. ~420k idle for one GPU lmao and boots needing ~480k
+* Alot of ram use. Seriously, alot. ~420k idle total for one GPU lmao
 
 #### Main libraries
 * event: openOS style but with changes, specifically they arrive now upon a scheduler tick
@@ -75,7 +77,7 @@
 * termio: Terminal i/o reading, may be helpful for text editors (kedit uses it)
 * serialization: nearly 1:1 port of openOS's though with a few bugs fixed
 * bit32 backwards compat
-* full keyboard library
+* syslog, log anything you want. Similiar to minitel's
 * My fork of DumbLuaParser (Feel free to remove it)
 
 ## System requirements
@@ -101,10 +103,11 @@ Mostly just finishing aformentioned gaps but here:
 ## Lets talk security
 * It does not exist.
 Sure multi-user exists but:
-  * No passwords, it just exists for a seperated /home and for IPC reasons
+  * No passwords, multi-user is for a seperated /home and for IPC/Signal reasons
   * Debug library I didnt bother touching nor any other exploits
   * I wont stop you from just killing PID 1 (kernel) if you want
-  * Why? It's lua. That simple. Too limited without faking it. And security is a larger problem than the entire OS and nearly as aweful as awk would be to add
+  * Why? It's lua. That simple. Too limited without faking it to be honest
+  * I also cannot be bothered as that would be a larger undertaking than the entire OS
 
 ## Regarding /usr
 knet is a update and port of osinetwork. It's WIP and still yet to split from the main OS\
@@ -119,9 +122,5 @@ However, compilation needs 2xtier3.5 memory for kernel and 2.5(?) for boot scrip
 ## The elephant in the room: AI
 Full disclosure, I used it, especially for testing and for string patterns, and other nightmares\
 I have a soul and not unlimited time
-
-#### Why I am doing this
-No real reason, basically because I can to be honest.\
-I wanted a multi-gpu project and my own shell originally on mineOS. Which is hell to work with and just not a place for a shell. As no existing OS really fit what I wanted, I just made my own for it
 
 ``See LICENSE and LICENSEINFO.md``

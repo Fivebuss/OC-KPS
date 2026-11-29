@@ -121,16 +121,32 @@ local function selfList()
     return pidList(pid)
 end
 
+
 local function meminfoRead()
     local total = computer.totalMemory()
     local free = computer.freeMemory()
 
-    return ("%s\n%s\n%s\n"):format(
+    -- GC trick
+    local usable = free
+    for _ = 1, 10 do
+        usable = math.max(usable, computer.freeMemory())
+        computer.pullSignal(0)
+    end
+
+    local collectable = usable - free
+    local used = total - free
+    local kernel = polaris.analytics.kmem
+
+    return ("%s\n%s\n%s\n%s\n%s\n%s\n"):format(
         row("Total", total),
-        row("Used", total - free),
-        row("Free", free)
+        row("Used", used),
+        row("Free", free),
+        row("Collectable", collectable),
+        row("Usable", usable),
+        row("Kernel use", kernel)
     )
 end
+
 
 local function uptimeRead()
     return ("%.2f\n"):format(computer.uptime())

@@ -14,13 +14,15 @@ local DEBUG_LEVEL = 7
 local logFile = nil
 
 -- syslog("function or name", level, "message")
-local function logLine(cmd, func, level, message)
+local function logLine(cmd, func, level, message, timestamp)
     if not logFile then
         return
     end
 
+    timestamp = tonumber(timestamp) or computer.uptime()
+
     local ok, err = logFile:write(string.format("%.2f\t%s\t%s\t%s\t%s\n",
-        computer.uptime(),
+        timestamp,
         tostring(cmd),
         tostring(func),
         tostring(level),
@@ -31,7 +33,7 @@ local function logLine(cmd, func, level, message)
     end
 end
 
-local function onSyslog(_, cmd, func, level, message)
+local function onSyslog(_, cmd, func, level, message, timestamp)
     level = tonumber(level) or 6
     func = func or "main"
 
@@ -41,7 +43,7 @@ local function onSyslog(_, cmd, func, level, message)
         end
     end
 
-    logLine(cmd, func, level, message)
+    logLine(cmd, func, level, message, timestamp)
 
     -- emergency! I will log to kernel then
     if level == 0 then
