@@ -116,33 +116,6 @@ function event.pullSignal(seconds)
     local deadline = uptime() + seconds
 
     repeat
-        local interrupting =
-            uptime() - lastInterrupt > 1 and
-            keyboard.isControlDown() and
-            keyboard.isKeyDown(keyboard.keys.c)
-
-        if interrupting then
-            lastInterrupt = uptime()
-
-            if keyboard.isAltDown() then
-                -- Interrupt
-                local uid =
-                    polaris and
-                    polaris.scheduler and
-                    polaris.scheduler.activeThread()
-
-                if uid then
-                    polaris.scheduler.signal(
-                        uid,
-                        polaris.scheduler.SIG.INT
-                    )
-                end
-
-                return
-            end
-
-            event.push("interrupted", lastInterrupt)
-        end
 
         local closest = deadline
 

@@ -56,6 +56,7 @@ function tty.new(gpu, keyboard_addrs)
         end,
     })
 
+    self.isTTY = true
     self.attributes = { echo = true, line = true, raw = false, cursor = true, xoff = false, tostop = false }
     self.disabled = {}
     self.attachedUids = {}
@@ -73,6 +74,9 @@ function tty.new(gpu, keyboard_addrs)
 
     -- Sure helps to have this i/o library
     self.reader, self.writer = io.newPipeEndpoints(process)
+    self.reader.isTTY = true
+    self.writer.isTTY = true
+    self.reader._pipe.isTTY = true
 
     local aliases = {
         [200] = "\27[A", [208] = "\27[B", [205] = "\27[C", [203] = "\27[D", [211] = "\27[3~",

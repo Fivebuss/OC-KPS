@@ -19,12 +19,12 @@ local function writeRed(stream, ...)
     end
 end
 
-local tty = polaris.console.openTTY({
-    gpu   = gpu,
-    owner = process.self().pid,
-})
+local tty = ctty
 
-tty:setCursorShape("underline")
+local function passthroughTTY(stream)
+    if type(stream) ~= "table" then return false end
+    return stream.isTTY == true or io.describeStream(stream).isatty == true
+end
 
 -- Pipeline stuff
 local function readerPassthrough(reader)
@@ -32,6 +32,7 @@ local function readerPassthrough(reader)
         read = function(_, ...) return reader:read(...) end,
         readLine = function(_, ...) return reader:readLine(...) end,
         close = function() end,
+        isTTY = passthroughTTY(reader),
     }
 end
 
@@ -98,8 +99,11 @@ local function writerPassthrough(writer)
             return true
         end,
         close = function() end,
+        isTTY = passthroughTTY(writer),
     }
 end
+
+local interactive = process.describe(process.self().pid)[0].isatty or false
 
 local function ttyOutPassthrough()
     return writerPassthrough(tty)
@@ -162,6 +166,7 @@ end
 
 -- Deal with signals
 local signalPrompt = false
+local prevOnSignal = tty.onSignal
 tty.onSignal = function(_, sig)
     if shellUid then
         process.signalGroup(shellUid, process.GID.FG, sig)
@@ -1218,7 +1223,7 @@ local function runPipeline(parsedSegments, tempAssigns, getenv)
                         stderr = stderr,
                         gid = spawnGid,
                         tempEnv = (segIdx == 1) and tempEnvValues or nil,
-                        cmd = "( subshell )",
+                        cmd = "/bin/ksh.lua",
                         label = "( subshell )",
                         onExit = function(success, exitCode)
                             local code
@@ -1523,7 +1528,7 @@ spawnSubshell = function(tokens, opts)
         pcall(function() process.output():flush() end)
         process.exit(state.lastExitCode)
     end, {
-        cmd = opts.cmd or "( subshell )",
+        cmd = opts.cmd or "/bin/ksh.lua",
         label = opts.label or "( subshell )",
         gid = state.gid,
         ppid = shellPid,
@@ -1554,7 +1559,7 @@ captureSubshell = function(tokens, getenv)
     local status = 0
     spawnSubshell(tokens, {
         stdout = pipe,
-        cmd = "$( subshell )",
+        cmd = "/bin/ksh.lua",
         label = "$( subshell )",
         onExit = function(success, exitCode)
             status = (type(exitCode) == "number") and exitCode or (success and 0 or 1)
@@ -1798,12 +1803,15 @@ end
 -- Shell builtins are sane
 
 -- exit, why so weird?
-function builtins.exit(args)
+function builtins.exit(args, _, stdout)
     local code = st().lastExitCode
     if args and args[1] then
         code = math.floor(tonumber(args[1]) or code)
     end
     if code < 0 then code = 0 end
+    if interactive then
+        stdout:write("exit\n")
+    end
     process.exit(code)
 end
 
@@ -3364,19 +3372,31 @@ builtins["sh"] = function(args, stdin, stdout, stderr)
         st().lastExitCode = 1
         return
     end
+
     if args[1] == "--help" then
         stdout:write("Usage: sh FILE\n")
-        stdout:write("Runs a shell script file\n")
+        stdout:write("       sh -c COMMAND\n")
+        stdout:write("Runs a shell script file or command string\n")
         st().lastExitCode = 0
         return
     end
 
     fatalScriptError = false
 
+    if args[1] == "-c" then
+        if not args[2] then
+            writeRed(stderr, "sh: -c requires an argument\n")
+            st().lastExitCode = 2
+            return
+        end
+
+        ---@diagnostic disable-next-line: assign-type-mismatch
+        st().lastExitCode = runCommandString(args[2], false)
+        return
+    end
+
     st().lastExitCode = runScriptSubshell(args[1], args)
 end
-
-builtins["ksh"] = builtins["sh"]
 
 builtins["source"] = function(args, stdin, stdout, stderr)
     if #args == 0 then return end
@@ -3410,7 +3430,7 @@ local function shellLoop()
         return
     end
 
-    tty:clear()
+    --tty:clear()
     sourceFile("/etc/.kshrc", env.getenv)
 
     while true do
@@ -3451,7 +3471,10 @@ local function shellLoop()
         local line = lineEditor:read(promptDrawn)
 
         if not line then
-            tty:write("\n")
+            if interactive then
+                tty:write("exit\n")
+            end
+            tty:flush()
             return
         end
 
@@ -3464,43 +3487,12 @@ local function shellLoop()
     end
 end
 
-shellPid = process.spawn(shellLoop, {
-    cmd = "/bin/ksh.lua",
-    label = "ksh",
-    gid = process.GID.USER,
-    onExit = function(success, reason)
-        if polaris.config["debug"] == true then
-            computer.beep(2000)
-            computer.beep(2000)
-            polaris.debug.print(tostring(success) .. " " .. tostring(reason))
-
-            tty:setCursor(false)
-            tty:clear()
-            tty:detach(shellPid)
-            tty:close()
-        else
-            if tty.attach then
-                tty:setCursor(false)
-                tty:clear()
-                tty:detach(shellPid)
-                tty:close()
-            end
-            process.destroy(shellPid)
-        end
-    end,
-    -- Yay handlers
-    handlers = {
-        -- INT = function(uid, sig)
-        --     drawPrompt()
-        -- end,
-        HUP = function(uid, sig)
-            drawPrompt()
-        end,
-    },
-})
-
-process.create(shellPid, tty.reader, tty, tty)
-
-if tty.attach then
-    tty:attach(shellPid)
+shellPid = process.self().pid
+process.setHandle("HUP", function()
+    drawPrompt()
+end)
+local ok, err = pcall(shellLoop)
+tty.onSignal = prevOnSignal
+if not ok then
+    error(err, 0)
 end

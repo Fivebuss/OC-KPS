@@ -678,7 +678,7 @@ local function describeStream(desc)
         end
     end
 
-    local info = { present = true, kind = kind }
+    local info = { present = true, kind = kind, isatty = type(s) == "table" and s.isTTY == true }
     if isDescriptor then
         info.refCount = desc._handle._refCount
     end

@@ -5,7 +5,6 @@
 local process = polaris.process
 local io = require("io")
 local users = require("users")
-local filesystem = require("filesystem")
 local gpu = ...
 
 local tty = polaris.console.openTTY({
@@ -25,64 +24,45 @@ if not isDebug then
     tty:clear()
 end
 
-local function launchKShell(user, uid)
+local function launch(path, label, user, uid, args)
     local waiterPid = process.self().pid
-    local shellPid
+    local sessionPid
+    local sessionTty
+    args = args or {}
     polaris.analytics.addEvent("kshlaunch-" .. uid)
 
-    shellPid = process.spawn(function()
+    sessionPid = process.spawn(function()
         local env = polaris.env.current()
 
         env.home = "/home/" .. user
         env.setenv("USER", user)
         env.setenv("HOME", env.home)
         env.gpu = gpu
-        local reason
-        local src
-
-        src, reason = filesystem.open("/bin/ksh.lua", "r")
-        if not src then
-            error(reason or "cannot open /bin/ksh.lua", 0)
-        end
-
-        local chunks = {}
-        while true do
-            local chunk = src:read(math.huge)
-            if not chunk then break end
-            chunks[#chunks + 1] = chunk
-        end
-        src:close()
-
-        local fn, loadErr = env.load(
-            table.concat(chunks),
-            "=/bin/ksh.lua",
-            "bt"
-        )
-
-        if not fn then
-            error(loadErr, 0)
-        end
-
-        fn()
-
-        -- How did I forget this? 40k memory cost holy shit
-        chunks = nil
-        src = nil
-        fn = nil
-        loadErr = nil
-        reason = nil
-
-        process.waitForInput()
+        env.ctty = sessionTty
+        env.args = args
+        dofile(path, table.unpack(args))
     end, {
-        cmd = "/bin/login.lua",
-        label = "logind-watchdog-" .. waiterPid,
+        cmd = path,
+        label = label,
         ppid = waiterPid,
         gid = process.GID.USER,
         uid = uid,
 
-        onExit = function(success, exitCode)
+        onExit = function(success, reason)
+            if polaris.config["debug"] == true then
+                computer.beep(2000)
+                computer.beep(2000)
+                polaris.log(tostring(success) .. " " .. tostring(reason))
+            end
+
+            sessionTty:setCursor(false)
+            sessionTty:clear()
+            sessionTty:detach(sessionPid)
+            sessionTty:close()
+            process.destroy(sessionPid)
+
             if not success then
-                polaris.log(exitCode)
+                polaris.log(reason)
                 polaris.panic()
             end
 
@@ -90,10 +70,22 @@ local function launchKShell(user, uid)
         end,
     })
 
+    sessionTty = polaris.console.openTTY({
+        gpu   = gpu,
+        owner = sessionPid,
+    })
+    sessionTty:setCursorShape("underline")
+
+    process.create(sessionPid, sessionTty.reader, sessionTty, sessionTty)
+
+    if sessionTty.attach then
+        sessionTty:attach(sessionPid)
+    end
+
     -- I forgot to just wait until ksh dies lmao
     process.waitForInput()
 
-    return shellPid
+    return sessionPid
 end
 
 local function loginLoop()
@@ -148,9 +140,10 @@ local function loginLoop()
             tty:clear()
             tty:write("Loading /bin/ksh.lua as UID " .. uid)
             tty:flush()
+            tty:clear()
             tty:close()
 
-            launchKShell(line, uid)
+            launch("/bin/ksh.lua", "ksh", line, uid)
 
             -- I will just assume tty wont change lol
             tty = polaris.console.openTTY({

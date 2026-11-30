@@ -54,9 +54,7 @@ Though if you look at everything here, it makes sense why. I hope
   * Environment stuff (env, lua, ksh ``<file>`` to run)
   * mount tools including easy bind mounting
   * User tools (addusr, users)
-  * Two editors:
-    * An extremely basic text editor derived from ULOS 2's ``edit`` but with my own stuff
-    * An optional syntax highlighting editor that is extremely slow and I will likely re-do sometime
+  * An extremely basic text editor derived from ULOS 2's ``edit`` but with my own stuff
   * a tar archiver and unarchiver. It's pretty neat, thanks mpmxyz
   * Some system-specific tools
   * Other misc things that aren't worth mentioning
@@ -74,7 +72,7 @@ Though if you look at everything here, it makes sense why. I hope
   * readline
   * port of Wobbo's getopt but with --long-flag support
   * condraw, a bugfixed version of PixelToast's consoleutils
-* termio: Terminal i/o reading, may be helpful for text editors (kedit uses it)
+* termio: Terminal i/o reading, may be helpful for text editors especially (kedit uses it)
 * serialization: nearly 1:1 port of openOS's though with a few bugs fixed
 * bit32 backwards compat
 * syslog, log anything you want. Similiar to minitel's
@@ -110,9 +108,7 @@ Sure multi-user exists but:
   * I also cannot be bothered as that would be a larger undertaking than the entire OS
 
 ## Regarding /usr
-knet is a update and port of osinetwork. It's WIP and still yet to split from the main OS\
-sbedit is a pretty aweful syntax highlighting editor based on tedit. I made the mistake\
-of using io.write() instead of GPU calls and it's very slow as a result
+knet is a update and port of osinetwork. It's WIP and still yet to split from the main OS
 
 ## Lets talk about kernel module and boot script compilation
 Using my fork of DumbLuaParser I parse, minify, escape and shove boot scripts and kernel modules into "bundled" files. This removes ALOT of i/o cost and even ram use funnily enough. \

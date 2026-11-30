@@ -103,9 +103,9 @@ for c, t in component.list() do
 end
 
 -- Turns out this IS needed
-dofile("sys/kernel/modules/component.lua")
+dofile("sys/kernel/component.lua")
 package.loaded["component"] = component
-log("Registered module: component")
+log("Registered component system")
 
 -- devfs time
 polaris.devfs = require("devfs")

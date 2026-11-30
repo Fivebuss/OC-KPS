@@ -6,24 +6,12 @@ local version = getenv("VERSION")
 
 local total = computer.totalMemory() / 1024
 
-local boot = polaris.analytics and polaris.analytics.boot or {}
-local ksh = boot["kshlaunch-" .. process.self().uid]
-
-local reached
-if ksh and ksh.uptime then
-    local elapsed = computer.uptime() - ksh.uptime
-    reached = string.format("%.3fs", elapsed)
-else
-    reached = "unknown"
-end
-
 local text = string.format(
-    "ksh v%s\n%s\n%s, %.1fK system\nStarted ksh in %s",
+    "ksh v%s, (%s%s), %.1fK system\nSee '/etc/.kshrc' and remove the 'lua' line to disable this message ",
     version,
     "",
     _VERSION,
-    total,
-    reached
+    total
 )
 
 local motd = condraw.box(text)

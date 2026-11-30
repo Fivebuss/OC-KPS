@@ -7,6 +7,6 @@ alias id='whoami -i'
 alias stty='sterm'
 alias edit=$EDITOR
 alias login='echo "Login within a shell is hilariously broken. Dont use it. (This is aliased)"'
-lua /etc/motd.lua
 cd /home/$USER
+lua /etc/motd.lua
 source /home/$USER/.kshrc
