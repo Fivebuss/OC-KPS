@@ -2,7 +2,6 @@
 -- Sets up "polaris" kernel I didnt have a better name
 package.path =
 "/lib/?.lua;/lib/?/init.lua;/lib/?/?.lua;/usr/lib/?.lua;/usr/lib/?/init.lua;/usr/lib/?/?.lua;/home/lib/?.lua;/home/lib/?/init.lua;/home/lib/?/?.lua;/home/?.lua;/home/?/init.lua;/home/?/?.lua;./?.lua;./?/init.lua;./?/?.lua;/sys/kernel/modules/?.lua"
-local event_internals = require("event_internals")
 local component = require("component")
 local package = require("package")
 local filesystem = require("filesystem")
@@ -61,7 +60,8 @@ if not debugMode and useCompiled then
     end
 end
 
--- Buffer and io
+-- Main stuff
+local event_internals = require("event_internals")
 polaris.buffer = require("buffer")
 polaris.io = require("io")
 

@@ -103,7 +103,7 @@ if #args == 0 or args[1] == "-a" or args[1] == "all" then
         end
     else
         io.writeln(string.format(
-            "resolution %dx%d;\necho=%s; line=%s; raw=%s; cursor=%s; xoff=%s;\ndisabled signals: ^C=%s, ^Z=%s, ^D=%s",
+            "resolution %dx%d;\necho=%s; line=%s; raw=%s; cursor=%s; xoff=%s;\ndisabled signals: ^C=%s, ^Z=%s, ^D=%s, \\=%s, ?=%s",
             w, h,
             tostring(tty.attributes.echo),
             tostring(tty.attributes.line),
@@ -112,7 +112,9 @@ if #args == 0 or args[1] == "-a" or args[1] == "all" then
             tostring(tty.attributes.xoff),
             tostring(tty.disabled.C or false),
             tostring(tty.disabled.Z or false),
-            tostring(tty.disabled.D or false)
+            tostring(tty.disabled.D or false),
+            tostring(tty.disabled["\\"] or false),
+            tostring(tty.disabled["?"] or false)
         ))
     end
     os.exit(0)
@@ -178,6 +180,14 @@ for _, arg in ipairs(args) do
         if tty then tty.disabled.D = false end
     elseif arg == "-eof" then
         if tty then tty.disabled.D = true end
+    elseif arg == "quit" then
+        if tty then tty.disabled["\\"] = false end
+    elseif arg == "-quit" then
+        if tty then tty.disabled["\\"] = true end
+    elseif arg == "kill" then
+        if tty then tty.disabled["?"] = false end
+    elseif arg == "-kill" then
+        if tty then tty.disabled["?"] = true end
     end
 end
 

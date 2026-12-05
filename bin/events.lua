@@ -2,10 +2,6 @@
 local event = require("event")
 local computer = require("computer")
 
-process.self().setHandle(process.SIG.INT, function()
-    os.exit(130)
-end)
-
 local args = { ... }
 for _, a in ipairs(args) do
     if a == "--help" then

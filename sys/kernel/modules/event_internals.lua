@@ -1,7 +1,6 @@
 -- /sys/kernel/modules/event_internals.lua
 
 local computer = require("computer")
-local keyboard = require("keyboard")
 
 local event = {}
 local handlers = {}

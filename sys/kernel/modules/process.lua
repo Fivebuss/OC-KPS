@@ -662,6 +662,10 @@ function process.waitForInput()
     return scheduler.waitForInput()
 end
 
+function process.waitForEvent(timeout, filter)
+    return scheduler.waitForEvent(timeout, filter)
+end
+
 -- Wake a process that is blocked
 function process.send(pid, value)
     return scheduler.sendData(pid, value)

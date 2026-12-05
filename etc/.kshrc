@@ -1,6 +1,6 @@
 # Sets up some stuff
 export SHELL=/bin/ksh.lua
-export TERM=polaris-truecolor
+export TERM=polaris-256-color
 export VERSION=0.5
 export EDITOR='kedit'
 alias id='whoami -i'

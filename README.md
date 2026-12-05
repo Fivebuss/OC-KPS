@@ -62,7 +62,6 @@ Though if you look at everything here, it makes sense why. I hope
 
 #### Main libraries
 * event: openOS style but with changes, specifically they arrive now upon a scheduler tick
-* keyboard: merged openOS's keycodes and stuff into one. Seriously, no need to split
 * text: added shell syntax and other stuff to it, made a bit more performant
 * filesystem: does a few little things different but mostly same as openOS
 * component: 1:1 to openOS minus the GPU/kb handling

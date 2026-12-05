@@ -436,6 +436,13 @@ function term.new(gpu, disc)
         gpu.setDepth(gpu.maxDepth())
     end
 
+    -- Palettes continue to haunt me
+    if gpu.setPaletteColor then
+        for i = 0, 15 do
+            gpu.setPaletteColor(i, color_profiles[1][i + 1])
+        end
+    end
+
     local t = {
         gpu = gpu,
         disc = disc,
@@ -571,6 +578,9 @@ function term.new(gpu, disc)
 
     function t:resetColors()
         -- Restore pallete
+        for i = 0, 15 do
+            gpu.setPaletteColor(i, color_profiles[1][i + 1])
+        end
         -- Restore fg/bg
         self.fg = originalFg
         self.bg = originalBg
