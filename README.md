@@ -2,7 +2,7 @@
 ## Like if you tried recreating how unix works with a little bit of amnesia
 <sub>Better readme coming soon™</sub>
 
-### WIP! This is very early in development. There is no installer, and the kernel + userspace are quite lacking and unoptimized
+### WIP! This is very early in development, kernel + userspace are quite lacking and unoptimized
 ### Polaris kernel features:
 * A scheduler and process setup, for real (No, I did not do the '''preemptive''' load() trick, too jank even for me)
 * Each process gets their own _ENV, and it's easily manageable
@@ -77,20 +77,62 @@ Though if you look at everything here, it makes sense why. I hope
 * syslog, log anything you want. Similiar to minitel's
 * My fork of DumbLuaParser (Feel free to remove it)
 
-## System requirements
-Built for Tier2 and above. Seriously, it crashes with less memory often, and a tier 1 GPUI didnt even bother to support\
-Unavoidable as I love feature creep and this adds ALOT over openOS
-
 ## Installation
-no installer even exists yet. Your problem to manage for now (Installer in progress)\
-If you really care, clone this repo and remove .git definitely\
-Some extras are under /usr, if you dont care about them (notably networking) remove it\
-You may want to remove the README and other documents at /, they are quite large
+### Install requirements:
+* Tier 2 GPU + Screen
+* Tier 2 CPU
+* Lua 5.3, or 5.4
+* Minimum 768K of ram (2xTier 2)
+* Minimum 640k of storage
+* 1.2MB for full
+* **Internet card required for installer**
+
+I would honestly just use max tier components though
+### How to do it
+* Boot from an openOS disk
+* Do this command: ``pastebin run HQmxX9iR``
+* Remove the disk once done and reboot (Or reboot from installer)
+* Login as ``root``
+
+### Differences between minimal and main
+Minimal is ~620k of storage space. It is lacking:
+* Kernel module sources
+* Boot script sources
+* Kmake/Luaparser
+* bit32 compat lib
+* Some debugging tools
+* All networking
+
+The main version includes all of this, at ~1.1MB. Networking needs alot more ram and a modem (or linked card) of course\
+Due to lacking sources, keep in mind that any weirdness you run into with the kernel won't have line numbers in stack traces!\
+And the kernel config ``kernel_use_compiled_modules`` will just cause it to crash
+
+### Some tips
+Most commands have a ``--help`` arguement which should show some basics how to use them\
+One gpu per screen is assumed. Mismatch will cause gpus to swap mid-boot or other weirdness\
+One user per-screen is required due to how signal system works, or else applications will receive other's CTRL+Cs and such\
+View the kernel log with ``klog``\
+Run ``kfetch`` for a neat poor mans neofetch\
+Add new users with ``adduser`` and remove with ``rmuser``\
+Trigger the GC manually with ``gc``\
+Compile kernel and bootscripts from sources with ``kmake`` if it is installed (See below)\
+Take a look at the coreutils for how to write your own things, if you want to do that\
+If you are on 1.12.2 you should have lua 5.4 available, switch to it and ram usage will go down by ALOT
+
+### If/when something goes wrong
+* If it is a kernel error, disable in kconfig ``kernel_use_compiled_modules``
+* View the kernel log!
+* Userspace program problems should return to shell
+* However if the shell crashes, enable ``debug`` kernel option. This will make ksh debug exit and print status to klog
+* You can kernel panic (and view the log) via sysrq: ``kp_enter + c``
+* And of course if the thing is just frozen which might just happen, just reboot it. It's lua not much else to it
+* If you manually download the installer you can bypass hardware checking via -b and skip re-downloading via -s
 
 ## Roadmap
 Mostly just finishing aformentioned gaps but here:
+* fancy tab completion
+* wget
 * Shell scripting part 2 (Right now it doesnt support stuff like if/fi)
-* Installer + Release system
 * Some kind of virtual console system, PTS/PTY is too complex to bother with though
 * tar package system for optional things, notably networking and multi-gpu as the mgpu driver (only one right now) is very slow due to OC component call times
 * bugfix everything I can find
@@ -99,7 +141,7 @@ Mostly just finishing aformentioned gaps but here:
 
 ## Lets talk security
 * It does not exist.
-Sure multi-user exists but:
+Sure multi-user is a thing but:
   * No passwords, multi-user is for a seperated /home and for IPC/Signal reasons
   * Debug library I didnt bother touching nor any other exploits
   * I wont stop you from just killing PID 1 (kernel) if you want
