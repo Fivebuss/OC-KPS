@@ -42,11 +42,11 @@ local function ask(prompt)
 end
 
 -- I know hardcoded updates is a bad idea but it works fine I guess now that the system is a bit more stable
-local COMMIT = "b4f6f19c0fcf5dec69c327fcb6c2f8e635e3c476"
-local MINIMAL_COMMIT = "83b4501d97e9756a46dba99bee157003a7279d2e"
+local COMMIT = "604aec8a6512bf52855e5f71ec187bac97119541"
+local MINIMAL_COMMIT = "0736e5811b17b870bf2435583565fa4fe56501ad"
 local VERSION = "0.6"
 local KVERSION = "0.7"
-local IVERSION = "0.1"
+local IVERSION = "0.2"
 
 term.clear()
 iw("Welcome to the Kinda-Posix-System Installer")
@@ -126,11 +126,11 @@ else
 end
 
 local blacklist = {
-    ["/LICENSE"]        = true,
-    ["/LICENSEINFO.md"] = true,
-    ["/README.md"]      = true,
-    ["/.luarc.json"]    = true,
-    ["/.gitignore"]     = true,
+    ["/LICENSE"]                     = true,
+    ["/LICENSEINFO.md"]              = true,
+    ["/README.md"]                   = true,
+    ["/.luarc.json"]                 = true,
+    ["/.gitignore"]                  = true,
     ["/installer/kps-installer.lua"] = true,
 }
 
@@ -387,17 +387,28 @@ local REPO = "Fivebuss/OC-KPS"
 
 local function parseManifestNames(raw)
     local names = {}
-    local first = true
+    local total = 0
 
-    for name in raw:gmatch('"name"%s*:%s*"(.-[^\\])"') do
-        if first then
-            first = false
-        else
-            names[#names + 1] = name
+    local tree = raw:match('"tree"%s*:%s*%[(.*)%]')
+    if not tree then
+        return nil, "invalid GitHub tree response"
+    end
+
+    for obj in tree:gmatch("{(.-)}") do
+        local path = obj:match('"path"%s*:%s*"(.-)"')
+        local typ = obj:match('"type"%s*:%s*"(.-)"')
+        local size = obj:match('"size"%s*:%s*(%d+)')
+
+        if path and typ == "blob" then
+            names[#names + 1] = "/" .. path
+
+            if size then
+                total = total + tonumber(size)
+            end
         end
     end
 
-    return names
+    return names, total
 end
 
 local function mkdirs(path)
@@ -408,69 +419,11 @@ local function mkdirs(path)
     end
 end
 
--- I think this works?
-local function estimateRepoUse(commit)
-    local PKG = "https://data.jsdelivr.com/v1/package/gh/" .. REPO .. "@" .. commit
-    local dest = "/tmp/installer/package.json"
-
-    local ok, err = wget(PKG, dest, true)
-    if not ok then
-        return nil, err
-    end
-
-    local f = io.open(dest, "r")
-    if not f then
-        return nil, "cannot open package info"
-    end
-    local raw = f:read("*a")
-    f:close()
-
-    local total = 0
-    local pos = 1
-    while true do
-        local objStart = raw:find("{", pos)
-        if not objStart then break end
-
-        local depth = 0
-        local i = objStart
-        local len = #raw
-        local objEnd
-
-        -- I stole from json lib
-        while i <= len do
-            local c = raw:sub(i, i)
-            if c == "{" then
-                depth = depth + 1
-            elseif c == "}" then
-                depth = depth - 1
-                if depth == 0 then
-                    objEnd = i
-                    break
-                end
-            end
-            i = i + 1
-        end
-
-        if not objEnd then break end
-
-        local obj = raw:sub(objStart, objEnd)
-        if not obj:find('"files"%s*:') then
-            local size = obj:match('"size"%s*:%s*(%d+)')
-            if size then
-                total = total + tonumber(size)
-            end
-        end
-
-        pos = objStart + 1
-    end
-
-    return total
-end
-
 -- This thing actually downloads, imagine that
 local function downloadOS(targetPath, blacklist, commit)
-    local CDN = "https://cdn.jsdelivr.net/gh/" .. REPO .. "@" .. commit
-    local FLAT = "https://data.jsdelivr.com/v1/packages/gh/" .. REPO .. "@" .. commit .. "?structure=flat"
+    -- Jsdelivr, you failed me
+    local CDN = "https://raw.githubusercontent.com/" .. REPO .. "/" .. commit
+    local FLAT = "https://api.github.com/repos/" .. REPO .. "/git/trees/" .. commit .. "?recursive=1"
     local MANIFEST = "/tmp/installer/manifest.json"
 
     iw("Downloading OS tree...")
@@ -488,8 +441,20 @@ local function downloadOS(targetPath, blacklist, commit)
     local raw = mf:read("*a")
     mf:close()
 
-    local names = parseManifestNames(raw)
+    local names, repoSize = parseManifestNames(raw)
+
+    if not names then
+        stderr:write("Installation failed: " .. tostring(repoSize) .. "\n")
+        os.exit(1)
+    end
+
+    if raw:find('"truncated"%s*:%s*true') then
+        stderr:write("Installation failed: GitHub returned a truncated tree\n")
+        os.exit(1)
+    end
+
     iw("Manifest: " .. #names .. " files found")
+    iw("Estimated disk usage: " .. repoSize .. " bytes")
 
     local skipped = 0
     local done    = 0
@@ -508,7 +473,7 @@ local function downloadOS(targetPath, blacklist, commit)
             local dest = targetPath .. "/" .. rel
             local url  = CDN .. "/" .. rel
 
-            io.write(">" .. counter .. " get  " .. name.. " ")
+            io.write(">" .. counter .. " get  " .. name .. " ")
             mkdirs(dest)
 
             local ok2, err2 = wget(url, dest)
@@ -536,7 +501,6 @@ term.clear()
 iw("Installer: Stage 2 Install OS")
 iw("isMinimal: " .. tostring(isMinimal) .. "\n")
 iw("Installing KPS@" .. commit)
-iw("Estimated disk usage: " .. estimateRepoUse(commit))
 iw("-------------------------------------------------------")
 
 if not skip then downloadOS(target.path, blacklist, commit) end

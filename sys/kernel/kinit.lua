@@ -63,6 +63,8 @@ do
         polaris.config.failed = cfg
 
         cfg = DEFAULT_KCONFIG
+    else
+        polaris.config.failed = false
     end
 
     for k, v in pairs(cfg) do
@@ -115,7 +117,7 @@ log("klog initialized for polaris kernel version " .. tostring(polaris.version.k
 log("Registered base modules: buffer, io, process, config, scheduler, log")
 if polaris.config.failed ~= false then
     log("Config loading failed! Using defaults : ")
-    log(polaris.config.failed)
+    log(tostring(polaris.config.failed))
 end
 
 -- Spawn kernel thread
