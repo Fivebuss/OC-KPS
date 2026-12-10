@@ -31,7 +31,7 @@ local function getopt(args, options, longopts)
         elseif j - i == 1 then -- required value
             if pendingHasVal then
                 return char, pendingVal
-            elseif not args[1] or args[1]:sub(1, 1) == '-' then
+            elseif not args[1] or (args[1]:sub(1, 1) == '-' and args[1] ~= '-') then
                 return ':', char
             else
                 return char, table.remove(args, 1)
@@ -40,7 +40,7 @@ local function getopt(args, options, longopts)
             if pendingHasVal then
                 return char, pendingVal
             end
-            return char, (args[1] and args[1]:sub(1, 1) ~= '-' and table.remove(args, 1)) or nil
+            return char, (args[1] and (args[1]:sub(1, 1) ~= '-' or args[1] == '-') and table.remove(args, 1)) or nil
         end
     end
 

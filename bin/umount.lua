@@ -26,18 +26,23 @@ if type(arg) ~= "string" then
 end
 
 local function resolveSource(source)
-    -- Just for /dev/udN support, as I dont know of a way to present managed as a blockdev
-    if not source:match("^/dev/") then return end
+    -- Fix mount pathing
+    if not source:match("^/dev/") then
+        return source
+    end
 
     local polaris = _G.polaris
     local device = polaris.devfs and polaris.devfs.getDevice(source)
-    if not device then return end
+
+    if not device then
+        return source
+    end
 
     if device.udfsDrive then
         return polaris.udfs and polaris.udfs.proxy(device.udfsDrive)
     end
 
-    return device.address
+    return device.address or source
 end
 
 local source = resolveSource(arg)

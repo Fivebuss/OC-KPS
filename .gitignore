@@ -9,3 +9,7 @@ ref/
 /home/root/*
 !/home/root/.commitfile
 /sys/log
+/usr/*
+usr/
+*-local.json
+*-list.json
