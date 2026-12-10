@@ -90,7 +90,7 @@ Though if you look at everything here, it makes sense why. I hope
 I would honestly just use max tier components though
 ### How to do it
 * Boot from an openOS disk
-* Do this command: ``pastebin run HQmxX9iR``
+* Do this command: ``wget https://raw.githubusercontent.com/Fivebuss/OC-KPS/refs/heads/installer-things/installer/kps-installer.lua -O /tmp/kps-installer.lua && lua /tmp/kps-installer.lua``
 * Remove the disk once done and reboot (Or reboot from installer)
 * Login as ``root``
 

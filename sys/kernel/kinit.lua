@@ -30,15 +30,44 @@ end
 polaris.analytics.addEvent("kinit_start")
 
 -- Load config (This is aweful)
+local DEFAULT_KCONFIG = {
+    debug = false,
+    kernel_use_compiled_modules = true,
+    kernel_use_procfs = true,
+    scheduler_tick_interval = 0.05,
+    scheduler_max_thread_pool = 64,
+    kernel_log_buffer_length = 128,
+    service_log_buffer_length = 64,
+
+    ksh_history_length = 32,
+    ["tty.profile"] = 1
+}
+
 do
     local path = "/boot/polaris/kconfig.cfg"
-    local cfg = dofile(path)
 
-    if type(cfg) ~= "table" then
-        error("Config file must return table: " .. path)
+    local ok, cfg = xpcall(
+        function()
+            return dofile(path)
+        end,
+        debug.traceback
+    )
+
+    if ok and type(cfg) ~= "table" then
+        ok = false
+        cfg = "Configuration must return a table"
     end
 
-    polaris.config = cfg
+    if not ok then
+        polaris.config = {}
+        polaris.config.failed = cfg
+
+        cfg = DEFAULT_KCONFIG
+    end
+
+    for k, v in pairs(cfg) do
+        polaris.config[k] = v
+    end
 end
 
 local debugMode = polaris.config["debug"]
@@ -84,6 +113,10 @@ end
 
 log("klog initialized for polaris kernel version " .. tostring(polaris.version.kernel))
 log("Registered base modules: buffer, io, process, config, scheduler, log")
+if polaris.config.failed ~= false then
+    log("Config loading failed! Using defaults : ")
+    log(polaris.config.failed)
+end
 
 -- Spawn kernel thread
 dofile("/sys/kernel/kernel.lua")
