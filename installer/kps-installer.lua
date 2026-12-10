@@ -42,8 +42,8 @@ local function ask(prompt)
 end
 
 -- I know hardcoded updates is a bad idea but it works fine I guess now that the system is a bit more stable
-local COMMIT = "604aec8a6512bf52855e5f71ec187bac97119541"
-local MINIMAL_COMMIT = "0736e5811b17b870bf2435583565fa4fe56501ad"
+local COMMIT = "93d0e45a463dca3327fea1ed9a229937ac7d645a"
+local MINIMAL_COMMIT = "bf46f68908f7291c23334ea4dbbf3b34e2d1a529"
 local VERSION = "0.6"
 local KVERSION = "0.7"
 local IVERSION = "0.2"
