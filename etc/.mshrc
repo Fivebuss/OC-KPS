@@ -1,0 +1,10 @@
+export SHELL=/bin/msh.lua
+export TERM=polaris-256-color
+export VERSION=0.1
+export EDITOR=kedit
+alias id='whoami -i'
+alias stty='sterm'
+alias edit=$EDITOR
+cd /home/$USER
+lua /etc/motd.lua
+source /home/$USER/.mshrc

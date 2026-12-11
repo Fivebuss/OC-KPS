@@ -6,6 +6,7 @@ local process = polaris.process
 local io = require("io")
 local users = require("users")
 local gpu = ...
+local loginShell
 
 local tty = polaris.console.openTTY({
     gpu   = gpu,
@@ -142,6 +143,7 @@ local function loginLoop()
             tty:flush()
             tty:clear()
             tty:close()
+            process.closeAll(loginShell)
 
             launch("/bin/ksh.lua", "ksh", line, uid)
 
@@ -172,8 +174,6 @@ local function loginLoop()
     end
 end
 
-
-local loginShell
 loginShell = process.spawn(loginLoop, {
     cmd = "/bin/login.lua",
     label = ("logind-" .. tostring(gpu)):sub(1, 10),

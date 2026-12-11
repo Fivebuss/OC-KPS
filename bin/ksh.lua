@@ -1,7 +1,5 @@
 -- /bin/ksh.lua
 -- Okay more stuff ported
-
-polaris.analytics.addEvent("ksh-" .. process.self().uid)
 local filesystem = require("filesystem")
 local io = polaris.io
 local text = require("text")
