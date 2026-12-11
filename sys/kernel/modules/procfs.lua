@@ -12,6 +12,7 @@ local package = require("package")
 
 local process = polaris.process
 local scheduler = polaris.scheduler
+local io = polaris.io
 local version = polaris.version
 
 local procfs = {}
@@ -49,18 +50,31 @@ end
 -- Fd 0,1,2 really. Custom fds soon(?)
 local function fdList(pid)
     local list = {}
+    for _, fd in ipairs(process.fdNumbers(pid)) do
+        local writable = process.fdWritable(pid, fd)
+        local readable = process.fdReadable(pid, fd)
+        list[tostring(fd)] = io.fdFace(function()
+            return process.getFd(pid, fd)
+        end, writable, readable)
+    end
 
-    for fd = 0, 2 do
+    return list
+end
+
+local function fdInfoList(pid)
+    local list = {}
+    for _, fd in ipairs(process.fdNumbers(pid)) do
         list[tostring(fd)] = {
             read = function()
-                local fds = process.describe(pid)
-                local desc = fds and fds[fd]
-
-                if not (desc and desc.present) then
-                    return "none\n"
-                end
-
-                return (desc.kind or "?") .. "\n"
+                local desc = process.getFd(pid, fd)
+                if not desc then return "none\n" end
+                local info = io.describeStream(desc)
+                local mode = (process.fdWritable(pid, fd) and "w" or "") .. (process.fdReadable(pid, fd) and "r" or "")
+                if mode == "" then mode = "?" end
+                return ("%s\n%s\n"):format(
+                    row("kind", info.kind or "?"),
+                    row("mode", mode)
+                )
             end
         }
     end
@@ -108,6 +122,7 @@ local function pidList(pid)
             )
         end),
         fd      = { list = function() return fdList(pid) end },
+        fdinfo  = { list = function() return fdInfoList(pid) end },
     }
 end
 
@@ -207,8 +222,8 @@ local function cpuinfoRead()
     local blocks = {}
     for addr, item in pairs(info) do
         if type(item) == "table"
-        and item.class == "processor"
-        and item.clock ~= nil then -- Why is data card a cpu?
+            and item.class == "processor"
+            and item.clock ~= nil then -- Why is data card a cpu?
             blocks[#blocks + 1] = ("%s\n%s\n%s\n%s\n%s"):format(
                 row("address", addr),
                 row("clock", item.clock),

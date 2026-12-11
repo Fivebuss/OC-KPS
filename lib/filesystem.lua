@@ -267,7 +267,7 @@ function filesystem.list(path)
     end
 end
 
--- Cheap memory 
+-- Cheap memory
 local fileMethods = {}
 local fileMt = {
     __index = function(tbl, key)
@@ -531,6 +531,7 @@ local function bind_proxy(path)
         read = real_fs.read,
         write = real_fs.write,
         close = real_fs.close,
+        flush = real_fs.flush and wrap_relative(real_fs.flush) or nil, -- Kinda important
         getLabel = function() return "" end,
         setLabel = function() return nil, "cannot set the label of a bind point" end,
     }

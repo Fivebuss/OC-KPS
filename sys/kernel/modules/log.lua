@@ -1,3 +1,4 @@
+-- /sys/kernel/modules/log.lua
 -- Yes yes super basic
 -- Ripped metatable shenanigans from syslog
 -- I have a 'super cool' ring buffer library but wont use it since this guy is special

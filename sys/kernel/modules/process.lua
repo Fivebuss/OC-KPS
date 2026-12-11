@@ -3,8 +3,8 @@
 Process module. Yeah its a connector between i/o and scheduler
 And because the current handling of scheduler was weird
 
-It also sets up fd 0,1,2
-So userspace doesnt need to care about my aweful scheduler internals :)
+It also manages file descriptor stuff
+So userspace doesnt need to care about it themselves
 
 Child parent rules are freaky. Okay so:
 Inherit groups
@@ -19,7 +19,6 @@ MISM exists due to weird coroutine state stuff:
 If it refuses to die it is moved here
 idk how it could even end up here without OC GC killing it but whatever
 However weird process stuff can cause it
-
 --]]
 
 local scheduler = polaris.scheduler
@@ -54,12 +53,12 @@ end
 -- This is weird but it syncs
 local table_ = {}
 
--- [pid] = { [0]=stdin desc, [1]=stdout desc, [2]=stderr desc }
-local processIO = {}
+-- [pid] = { [fd] = { desc = descriptor, writable = bool } }
+local processFds = {}
 
 local function writeErrTo(pid, text)
-    local t = processIO[pid]
-    local err = t and t[2]
+    local t = processFds[pid]
+    local err = t and t[2] and t[2].desc
     if err then
         pcall(function() err:write(text .. "\n") end)
     elseif polaris.log then
@@ -258,8 +257,6 @@ function process.spawn(fn, opts)
             opts.onExit(success, reason, ...)
         end
         process.closeAll(pid)
-        processIO[pid] = nil
-        -- Scheduler forgot it so did we
         table_[pid] = nil
     end, opts.label, opts.handlers)
 
@@ -699,6 +696,7 @@ function process.create(pid, stdin, stdout, stderr)
             if fd == 1 or fd == 2 then
                 buf = io.newLineBuffered(buf)
             end
+            
             desc = io.newDescriptor(buf)
             if stream then
                 if not group then
@@ -708,27 +706,73 @@ function process.create(pid, stdin, stdout, stderr)
                 group[mode] = desc
             end
         end
-        
-        descs[fd] = desc
+
+        descs[fd] = { desc = desc, writable = (fd ~= 0), readable = (fd == 0) }
+    end
+    processFds[pid] = descs
+end
+
+function process.registerFd(pid, desc, writable, readable)
+    local t = processFds[pid]
+    if not t then return nil end
+    local fd = 3
+    while t[fd] do fd = fd + 1 end
+    t[fd] = { desc = desc, writable = writable, readable = readable }
+    desc._procFd = { pid = pid, fd = fd }
+
+    return fd
+end
+
+function process.detachFd(pid, fd)
+    local t = processFds[pid]
+    if not t or not t[fd] then return false end
+    local entry = t[fd]
+    if entry.desc then entry.desc._procFd = nil end
+    t[fd] = nil
+
+    return true
+end
+
+function process.unregisterFd(pid, fd)
+    local t = processFds[pid]
+    if not t or not t[fd] then return false end
+    local entry = t[fd]
+    local desc = entry.desc
+    t[fd] = nil
+    if desc then
+        desc._procFd = nil
+        desc:release()
     end
 
-    processIO[pid] = descs
+    return true
 end
 
 -- Closes fd 0/1/2 for pid without forgetting the entry
 function process.closeAll(pid)
     if isKernelPid(pid) then return false end
 
-    local t = processIO[pid]
+    local t = processFds[pid]
     if not t then return end
 
     for fd = 0, 2 do
-        local desc = t[fd]
+        local desc = t[fd] and t[fd].desc
         if desc then
+            desc._procFd = nil
             desc:release()
-            t[fd] = nil
         end
     end
+    -- close any extra fds too
+    for fd, entry in pairs(t) do
+        if type(fd) == "number" and fd >= 3 then
+            local desc = entry.desc
+            if desc then
+                desc._procFd = nil
+                desc:release()
+            end
+        end
+    end
+
+    processFds[pid] = nil
 end
 
 -- Obliterates running, io and forgets a pid
@@ -736,7 +780,7 @@ function process.destroy(pid)
     if isKernelPid(pid) then return false end
 
     process.closeAll(pid)
-    processIO[pid] = nil
+    processFds[pid] = nil
     forget(pid)
 end
 
@@ -746,7 +790,7 @@ local function currentIO()
         error("process: must be used from within a running process", 2)
     end
 
-    local t = processIO[pid]
+    local t = processFds[pid]
     if not t then
         error("process: no fd table for current process (pid " .. tostring(pid) .. ")", 2)
     end
@@ -770,15 +814,19 @@ function process.stream(fd, file)
 
     if file then
         local newDesc = io.isDescriptor(file) and file or io.newDescriptor(file)
-        local old = t[fd]
-        t[fd] = newDesc
-
-        if old then
-            old:release()
+        if newDesc._procFd then
+            process.detachFd(newDesc._procFd.pid, newDesc._procFd.fd)
         end
+        local old = t[fd]
+        if old then
+            old._procFd = nil
+            old:close()
+        end
+        t[fd] = { desc = newDesc, writable = true, readable = true }
+        newDesc._procFd = { pid = scheduler.activeThread(), fd = fd }
     end
 
-    return t[fd]
+    return t[fd] and t[fd].desc
 end
 
 function process.input(file)
@@ -801,6 +849,21 @@ function process.writeError(...)
     return process.error():write(...)
 end
 
+-- God I hate C stdio but this works
+function process.flushOutput()
+    local t = processFds[scheduler.activeThread()]
+    if not t then return false end
+
+    for fd = 1, 2 do
+        local entry = t[fd]
+        if entry and entry.desc then
+            pcall(entry.desc.flush, entry.desc)
+        end
+    end
+
+    return true
+end
+
 -- Just a table entry for what tty is being used
 function process.setCtty(pid, gpu_addr)
     local entry = table_[pid]
@@ -816,16 +879,51 @@ function process.clearCtty(pid)
     return true
 end
 
--- fd tables
+-- fd table stuff
 function process.describe(pid)
-    local fds = processIO[pid]
+    local fds = processFds[pid]
     if not fds then return nil end
 
-    return {
-        [0] = io.describeStream(fds[0]),
-        [1] = io.describeStream(fds[1]),
-        [2] = io.describeStream(fds[2]),
-    }
+    local out = {}
+    for fd, entry in pairs(fds) do
+        if entry.desc then out[fd] = io.describeStream(entry.desc) end
+    end
+    return out
+end
+
+function process.getFd(pid, fd)
+    local t = processFds[pid]
+    return t and t[fd] and t[fd].desc or nil
+end
+
+-- Your own
+function process.currentFd(fd)
+    return process.getFd(scheduler.activeThread(), fd)
+end
+
+-- yeah dont open stdout in read mode lol
+function process.fdWritable(pid, fd)
+    local t = processFds[pid]
+    return t and t[fd] and t[fd].writable or false
+end
+
+function process.fdReadable(pid, fd)
+    local t = processFds[pid]
+    return t and t[fd] and t[fd].readable or false
+end
+
+-- hopefully now we have custom fds
+function process.fdNumbers(pid)
+    local t = processFds[pid]
+    local out = {}
+    if t then
+        for fd in pairs(t) do
+            if type(fd) == "number" then out[#out + 1] = fd end
+        end
+    end
+
+    table.sort(out)
+    return out
 end
 
 return process

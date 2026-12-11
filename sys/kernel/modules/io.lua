@@ -1,8 +1,7 @@
--- Partal port of openOS's i/o library because I desperately need an stdout
--- With some of my own features
--- fd 0 = stdin, fd 1 = stdout, fd 2 = stderr.
-
--- Finally added fs + real buffer library
+-- /sys/kernel/modules/io.lua
+-- Based on openOS's kinda but with ALOT more features. To summarize:
+-- Pipes are native
+-- File descriptors exist for real
 
 local filesystem = require("filesystem")
 local buffer = polaris.buffer
@@ -37,6 +36,16 @@ local descriptorMt = {
         return fn
     end,
 }
+
+-- This is just a cheap way to check r/w modes as b doesnt matter for these
+function io.modeCapability(mode)
+    mode = mode or "r"
+    local canRead = mode:find("[r+]") ~= nil
+    local canWrite = mode:find("[wa+]") ~= nil
+    if canRead and canWrite then return "rw" end
+    if canWrite then return "w" end
+    return "r"
+end
 
 local function makeHandle(stream)
     return { _stream = stream, _refCount = 1 }
@@ -101,6 +110,11 @@ end
 
 -- close() on a descriptor is just release()
 function descriptorMethods:close()
+    local procFd = self._procFd
+    if procFd and polaris.process then
+        polaris.process.detachFd(procFd.pid, procFd.fd)
+    end
+    self._procFd = nil
     self:release()
 end
 
@@ -175,7 +189,17 @@ function io.open(path, mode)
     if not rawStream then
         return nil, reason
     end
-    return newDescriptor(buffer.new(mode, rawStream))
+    -- It now uses an fd for open
+    local buf = buffer.new(mode, rawStream)
+    local desc = newDescriptor(buf)
+    local pid = polaris.process and polaris.process.activeThread()
+    if pid then
+        local writable = mode:find("[wa+]") ~= nil
+        local readable = mode:find("[r+]") ~= nil
+        polaris.process.registerFd(pid, desc, writable, readable)
+    end
+
+    return desc
 end
 
 -- Lets cheat
@@ -434,6 +458,7 @@ function pipeMt.__index:read(count)
     while true do
         if self._size > 0 then
             local result = pipeTake(self, count)
+            self._eofRecv = false
             pipeWake(self, "_writerUid")
             return result
         end
@@ -448,6 +473,9 @@ function pipeMt.__index:read(count)
         end
 
         self._readerUid = self._scheduler.activeThread()
+        if polaris.process and polaris.process.flushOutput then
+            polaris.process.flushOutput()
+        end
         local v = self._scheduler.waitForInput()
         if v == "INT" then
             return self._scheduler.exit(130)
@@ -498,6 +526,9 @@ function pipeMt.__index:readLine()
         end
 
         self._readerUid = self._scheduler.activeThread()
+        if polaris.process and polaris.process.flushOutput then
+            polaris.process.flushOutput()
+        end
         local v = self._scheduler.waitForInput()
         if v == "INT" then
             return self._scheduler.exit(130)
@@ -623,6 +654,29 @@ io.newLineBuffered = newLineBuffered
 function io.dup(descriptor)
     assert(getmetatable(descriptor) == descriptorMt, "io.dup expects a descriptor, with process.stream/process.create)")
     return descriptor:retain()
+end
+
+-- devfs """face""" it's important because we kinda need procfs to work
+function io.fdFace(getDescriptor, writable, readable)
+    checkArg(1, getDescriptor, "function")
+    checkArg(2, writable, "boolean", "nil")
+    checkArg(3, readable, "boolean", "nil")
+    writable = writable ~= false
+    readable = readable ~= false
+    return {
+        open = function(mode)
+            mode = mode or "r"
+            local wantWrite = mode:find("[wa+]") ~= nil
+            local wantRead = mode:find("[r+]") ~= nil
+            if wantWrite and not writable then return nil, "write not allowed" end
+            if wantRead and not readable then return nil, "read not allowed" end
+            local desc = getDescriptor()
+            if not desc then return nil, "bad file descriptor" end
+            local ok, dup = pcall(io.dup, desc)
+            if not ok then return nil, tostring(dup) end
+            return dup
+        end
+    }
 end
 
 -- Inspect stuff

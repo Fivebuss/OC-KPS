@@ -1,3 +1,4 @@
+-- /sys/kernel/devfs.lua
 -- Ported from openOS devfs
 -- Virtual filesystem for device nodes (/dev). Mounted by kinit before /tmp.
 
@@ -111,6 +112,7 @@ function adapters.get(ptype)
         end
         dcache[ptype] = adapter
     end
+
     return dcache[ptype]
 end
 
@@ -508,6 +510,11 @@ function devfs.new()
         return checked_invoke(h, "write", ...)
     end
 
+    function api.proxy.flush(h, ...)
+        if h and h.flush then return checked_invoke(h, "flush", ...) end
+        return true
+    end
+
     function api.proxy.seek(h, ...)
         return checked_invoke(h, "seek", ...)
     end
@@ -530,6 +537,43 @@ end
 local default = devfs.new()
 for _, name in ipairs({ "root", "create", "remove", "proxy", "getDevice", "register", "define", "mount" }) do
     devfs[name] = default[name]
+end
+
+-- /dev/fd/0,1,2
+do
+    local io = polaris.io
+    devfs.define("stdio", function()
+        return {
+            stdin  = io.fdFace(function() return polaris.process.currentFd(0) end, false, true),
+            stdout = io.fdFace(function() return polaris.process.currentFd(1) end, true, false),
+            stderr = io.fdFace(function() return polaris.process.currentFd(2) end, true, false),
+        }
+    end)
+end
+
+-- /dev/fd/anythingelse
+do
+    local io = polaris.io
+    local process = polaris.process
+
+    local function fdDirList()
+        local list = {}
+        local pid = process.activeThread()
+        if pid then
+            for _, fd in ipairs(process.fdNumbers(pid)) do
+                local writable = process.fdWritable(pid, fd)
+                local readable = process.fdReadable(pid, fd)
+                list[tostring(fd)] = io.fdFace(function()
+                    return process.currentFd(fd)
+                end, writable, readable)
+            end
+        end
+        return list
+    end
+
+    devfs.define("fd", function()
+        return { fd = { list = fdDirList } }
+    end)
 end
 
 return devfs

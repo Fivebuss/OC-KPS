@@ -1,3 +1,6 @@
+-- /sys/kernel/modules/buffer.lua
+-- This is (sort of) from openOS. Though with a few other changes and combined
+
 local computer = require("computer")
 local unicode = require("unicode")
 
@@ -102,14 +105,15 @@ local function readChunk(self)
         error("timeout")
     end
 
-    local result, reason = self.stream:read(
-        math.max(1, self.bufferSize)
-    )
+    local requested = math.max(1, self.bufferSize)
+    local result, reason = self.stream:read(requested)
 
     if result then
+        self.lastShort = #result < requested
         self.bufferRead = self.bufferRead .. result
         return self
     else
+        self.lastShort = false
         -- Error or EOF.
         return result, reason
     end
@@ -183,6 +187,12 @@ function buffer:readLine(chop, timeout)
                 end
             else
                 result, reason = readChunk(self)
+
+                if result and self.lastShort and not self.bufferRead:find("[\r\n]", 1) then
+                    local partial = self.bufferRead
+                    self.bufferRead = ""
+                    return partial, nil, true
+                end
             end
 
             if not result then
@@ -500,6 +510,10 @@ function buffer:readBytesOrChars(readChunk, n)
             self.bufferRead,
             #splice + 1
         )
+
+        if self.lastShort and #self.bufferRead == 0 then
+            break
+        end
     end
 
     return data

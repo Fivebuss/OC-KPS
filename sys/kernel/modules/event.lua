@@ -1,4 +1,5 @@
 -- /lib/event.lua
+-- OpenOS's except they arrive on scheduler ticks instead
 
 local event = require("event_internals")
 local scheduler = require("scheduler")

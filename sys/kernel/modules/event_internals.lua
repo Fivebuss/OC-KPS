@@ -1,4 +1,5 @@
 -- /sys/kernel/modules/event_internals.lua
+-- This exists because we need a real event thing
 
 local computer = require("computer")
 
