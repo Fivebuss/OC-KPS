@@ -42,10 +42,10 @@ local function ask(prompt)
 end
 
 -- I know hardcoded updates is a bad idea but it works fine I guess now that the system is a bit more stable
-local COMMIT = "93d0e45a463dca3327fea1ed9a229937ac7d645a"
-local MINIMAL_COMMIT = "bf46f68908f7291c23334ea4dbbf3b34e2d1a529"
+local COMMIT = "68210902c981585cd258a8ecc7955baa2dde90f1"
+local MINIMAL_COMMIT = "d7c3b615c340cffb605b5e4c16f7fd5f97355394"
 local VERSION = "0.6"
-local KVERSION = "0.7"
+local KVERSION = "0.8"
 local IVERSION = "0.2"
 
 term.clear()
