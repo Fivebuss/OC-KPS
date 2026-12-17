@@ -1,0 +1,19 @@
+return {
+    name = "udfs",
+    bundle = "/usr/lib/udfs/udfilesystem.lua",
+    files = {
+        "/usr/lib/udfs/allocation.lua",
+        "/usr/lib/udfs/blocks.lua",
+        "/usr/lib/udfs/directory.lua",
+        "/usr/lib/udfs/disk.lua",
+        "/usr/lib/udfs/files.lua",
+        "/usr/lib/udfs/filesystem.lua",
+        "/usr/lib/udfs/init.lua",
+        "/usr/lib/udfs/inode.lua",
+        "/usr/lib/udfs/native.lua",
+        "/usr/lib/udfs/path.lua",
+        "/usr/lib/udfs/superblock.lua",
+        "/usr/lib/udfs/util.lua",
+    },
+    minify = true,
+}

@@ -199,7 +199,6 @@ devfs.define("components", function()
             return {
                 ["by-address"] = { list = by_address },
                 ["by-type"] = { list = by_type },
-                ["by-label"] = { list = by_label },
             }
         end },
     }

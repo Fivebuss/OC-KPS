@@ -97,7 +97,7 @@ local OPERATOR_PRECEDENCE = {
 }
 
 
-local TOKEN_BYTES         = {
+local TOKEN_BYTES      = {
 	NAME_START      = newCharSet "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_",
 	DASH            = newCharSet "-",
 	NUM             = newCharSet "0123456789",
@@ -108,7 +108,7 @@ local TOKEN_BYTES         = {
 	PUNCT_ONE_CHAR  = newCharSet "+-*/%^#<>=(){}[];:,.&~|",
 }
 
-local NUMERAL_PATTERNS    = {
+local NUMERAL_PATTERNS = {
 	HEX_FRAC_EXP = stringGsub("^( 0[Xx] (%x*) %.(%x+) [Pp]([-+]?%x+) )", " +", ""),
 	HEX_FRAC     = stringGsub("^( 0[Xx] (%x*) %.(%x+)                )", " +", ""),
 	HEX_EXP      = stringGsub("^( 0[Xx] (%x+) %.?     [Pp]([-+]?%x+) )", " +", ""),
@@ -124,10 +124,10 @@ local NUMERAL_PATTERNS    = {
 
 -- :NodeFields
 
-local NODE_PARENT    = 1
-local NODE_CONTAINER = 2
-local NODE_KEY       = 3
-local NODE_TOKEN     = 4
+local NODE_PARENT         = 1
+local NODE_CONTAINER      = 2
+local NODE_KEY            = 3
+local NODE_TOKEN          = 4
 
 local TOKEN_SOURCEPATH    = 1
 local TOKEN_LINESTART     = 2
@@ -137,11 +137,11 @@ local TOKEN_POSITIONEND   = 5
 
 local function populateCommonNodeFields(token, node)
 	-- All nodes have these fields.
-	node.sourcePath   = token and token[TOKEN_SOURCEPATH] or "?"
+	node.sourcePath  = token and token[TOKEN_SOURCEPATH] or "?"
 
 	node[NODE_TOKEN] = token
-	node.line         = token and token[TOKEN_LINESTART] or 0
-	node.position     = token and token[TOKEN_POSITIONSTART] or 0
+	node.line        = token and token[TOKEN_LINESTART] or 0
+	node.position    = token and token[TOKEN_POSITIONSTART] or 0
 
 	-- These fields are set by updateReferences():
 	-- node.parent    = nil -- Refers to the node's parent in the tree.
@@ -159,7 +159,10 @@ end
 -- AST expressions.
 local function AstIdentifier(token, name)
 	return populateCommonNodeFields(token, {
-		false, false, false, false,
+		false,
+		false,
+		false,
+		false,
 		type        = "identifier",
 		name        = name, -- String.
 		attribute   = "", -- "" | "close" | "const"  -- Only used in declarations.
@@ -171,7 +174,10 @@ local function AstIdentifier(token, name)
 end
 local function AstVararg(token)
 	return populateCommonNodeFields(token, {
-		false, false, false, false,
+		false,
+		false,
+		false,
+		false,
 		type        = "vararg",
 		declaration = false, -- AstVararg (whose parent is an AstFunction). Updated by updateReferences(). This is nil in the main chunk (or in a non-vararg function, which is probably an error).
 		adjustToOne = false, -- True if parentheses surround the vararg.
@@ -182,7 +188,10 @@ local function AstVararg(token)
 end
 local function AstLiteral(token, v)
 	return populateCommonNodeFields(token, {
-		false, false, false, false,
+		false,
+		false,
+		false,
+		false,
 		type       = "literal",
 		value      = v, -- Number, string, boolean or nil.
 		sourcePath = "",
@@ -192,7 +201,10 @@ local function AstLiteral(token, v)
 end
 local function AstTable(token)
 	return populateCommonNodeFields(token, {
-		false, false, false, false,
+		false,
+		false,
+		false,
+		false,
 		type       = "table",
 		fields     = {}, -- Array of {key=expression, value=expression, generatedKey=bool}. generatedKey is true for implicit keys (i.e. {x,y}) and false for explicit keys (i.e. {a=x,b=y}). Note that the state of generatedKey affects the output of toLua()! 'key' may be nil if generatedKey is true.
 		sourcePath = "",
@@ -202,7 +214,10 @@ local function AstTable(token)
 end
 local function AstLookup(token)
 	return populateCommonNodeFields(token, {
-		false, false, false, false,
+		false,
+		false,
+		false,
+		false,
 		type       = "lookup",
 		object     = false, -- Expression.
 		member     = false, -- Expression.
@@ -213,7 +228,10 @@ local function AstLookup(token)
 end
 local function AstUnary(token, op)
 	return populateCommonNodeFields(token, {
-		false, false, false, false,
+		false,
+		false,
+		false,
+		false,
 		type       = "unary",
 		operator   = op, -- "-" | "not" | "#" | "~"
 		expression = false, -- Expression.
@@ -224,7 +242,10 @@ local function AstUnary(token, op)
 end
 local function AstBinary(token, op)
 	return populateCommonNodeFields(token, {
-		false, false, false, false,
+		false,
+		false,
+		false,
+		false,
 		type       = "binary",
 		operator   = op, -- "+" | "-" | "*" | "/" | "//" | "^" | "%" | "&" | "~" | "|" | ">>" | "<<" | ".." | "<" | "<=" | ">" | ">=" | "==" | "~=" | "and" | "or"
 		left       = false, -- Expression.
@@ -236,12 +257,15 @@ local function AstBinary(token, op)
 end
 local function AstCall(token)
 	return populateCommonNodeFields(token, { -- Calls can be both expressions and statements.
-		false, false, false, false,
+		false,
+		false,
+		false,
+		false,
 		type        = "call",
-		callee      = false,              -- Expression.
-		arguments   = {},                 -- Array of expressions.
-		method      = false,              -- True if the call is a method call. Method calls must have a callee that is a lookup with a member expression that is a string literal that can pass as an identifier.
-		adjustToOne = false,              -- True if parentheses surround the call.
+		callee      = false, -- Expression.
+		arguments   = {}, -- Array of expressions.
+		method      = false, -- True if the call is a method call. Method calls must have a callee that is a lookup with a member expression that is a string literal that can pass as an identifier.
+		adjustToOne = false, -- True if parentheses surround the call.
 		sourcePath  = "",
 		line        = 0,
 		position    = 0,
@@ -249,7 +273,10 @@ local function AstCall(token)
 end
 local function AstFunction(token)
 	return populateCommonNodeFields(token, {
-		false, false, false, false,
+		false,
+		false,
+		false,
+		false,
 		type       = "function",
 		parameters = {}, -- Array of AstIdentifier and maybe an AstVararg at the end.
 		body       = false, -- AstBlock.
@@ -262,7 +289,10 @@ end
 -- AST statements.
 local function AstBreak(token)
 	return populateCommonNodeFields(token, {
-		false, false, false, false,
+		false,
+		false,
+		false,
+		false,
 		type       = "break",
 		sourcePath = "",
 		line       = 0,
@@ -271,7 +301,10 @@ local function AstBreak(token)
 end
 local function AstReturn(token)
 	return populateCommonNodeFields(token, {
-		false, false, false, false,
+		false,
+		false,
+		false,
+		false,
 		type       = "return",
 		values     = {}, -- Array of expressions.
 		sourcePath = "",
@@ -281,7 +314,10 @@ local function AstReturn(token)
 end
 local function AstLabel(token, name)
 	return populateCommonNodeFields(token, {
-		false, false, false, false,
+		false,
+		false,
+		false,
+		false,
 		type       = "label",
 		name       = name, -- String. The value must be able to pass as an identifier.
 		sourcePath = "",
@@ -291,7 +327,10 @@ local function AstLabel(token, name)
 end
 local function AstGoto(token, name)
 	return populateCommonNodeFields(token, {
-		false, false, false, false,
+		false,
+		false,
+		false,
+		false,
 		type       = "goto",
 		name       = name, -- String. The value must be able to pass as an identifier.
 		label      = false, -- AstLabel. Updated by updateReferences().
@@ -302,7 +341,10 @@ local function AstGoto(token, name)
 end
 local function AstBlock(token)
 	return populateCommonNodeFields(token, {
-		false, false, false, false,
+		false,
+		false,
+		false,
+		false,
 		type       = "block",
 		statements = {}, -- Array of statements.
 		sourcePath = "",
@@ -312,7 +354,10 @@ local function AstBlock(token)
 end
 local function AstDeclaration(token)
 	return populateCommonNodeFields(token, {
-		false, false, false, false,
+		false,
+		false,
+		false,
+		false,
 		type       = "declaration",
 		names      = {}, -- Array of AstIdentifier.
 		values     = {}, -- Array of expressions.
@@ -323,7 +368,10 @@ local function AstDeclaration(token)
 end
 local function AstAssignment(token)
 	return populateCommonNodeFields(token, {
-		false, false, false, false,
+		false,
+		false,
+		false,
+		false,
 		type       = "assignment",
 		targets    = {}, -- Mixed array of AstIdentifier and AstLookup.
 		values     = {}, -- Array of expressions.
@@ -334,7 +382,10 @@ local function AstAssignment(token)
 end
 local function AstIf(token)
 	return populateCommonNodeFields(token, {
-		false, false, false, false,
+		false,
+		false,
+		false,
+		false,
 		type       = "if",
 		condition  = false, -- Expression.
 		bodyTrue   = false, -- AstBlock.
@@ -346,7 +397,10 @@ local function AstIf(token)
 end
 local function AstWhile(token)
 	return populateCommonNodeFields(token, {
-		false, false, false, false,
+		false,
+		false,
+		false,
+		false,
 		type       = "while",
 		condition  = false, -- Expression.
 		body       = false, -- AstBlock.
@@ -357,7 +411,10 @@ local function AstWhile(token)
 end
 local function AstRepeat(token)
 	return populateCommonNodeFields(token, {
-		false, false, false, false,
+		false,
+		false,
+		false,
+		false,
 		type       = "repeat",
 		body       = false, -- AstBlock.
 		condition  = false, -- Expression.
@@ -368,7 +425,10 @@ local function AstRepeat(token)
 end
 local function AstFor(token, kind)
 	return populateCommonNodeFields(token, {
-		false, false, false, false,
+		false,
+		false,
+		false,
+		false,
 		type       = "for",
 		kind       = kind, -- "numeric" | "generic"
 		names      = {}, -- Array of AstIdentifier.
@@ -839,11 +899,15 @@ do
 					count         = count + 1
 
 					tokens[count] = {
-						path, lnStart, ln, i1, i2,
-						type           = "whitespace",
-						value          = tokRepr,
+						path,
+						lnStart,
+						ln,
+						i1,
+						i2,
+						type         = "whitespace",
+						value        = tokRepr,
 
-						sourceString   = s,
+						sourceString = s,
 					}
 				else
 					ln = ln + countSubString(s, i1, i2, "\n", true)
@@ -1135,20 +1199,24 @@ do
 			else
 				return nil, formatErrorInFile(s, path, ptrStart, "Tokenizer", "Unknown character.")
 			end
-				-- RAM analysis: If we skipped a comment (see above), there is no token to record.
-				if tokType then
-					ln            = ln + countString(tokRepr, "\n", true)
-					count         = count + 1
+			-- Skip comment
+			if tokType then
+				ln            = ln + countString(tokRepr, "\n", true)
+				count         = count + 1
 
-					tokens[count] = {
-						path, lnStart, ln, ptrStart, ptr - 1,
-						type           = tokType,
-						value          = tokValue,
-					}
+				tokens[count] = {
+					path,
+					lnStart,
+					ln,
+					ptrStart,
+					ptr - 1,
+					type  = tokType,
+					value = tokValue,
+				}
 
-					-- print(F("%4d %-11s '%s'", count, tokType, (stringGsub(tokRepr, "\n", "\\n"))))
-				end
+				-- print(F("%4d %-11s '%s'", count, tokType, (stringGsub(tokRepr, "\n", "\\n"))))
 			end
+		end
 
 		return tokens
 	end
@@ -1382,9 +1450,9 @@ function parseExpressionInternal(tokens, tokStart, lastPrecedence) --> expressio
 			and isTokenType(subExpr[NODE_TOKEN], "number")
 			and not (subExpr.value == 0 and NORMALIZE_MINUS_ZERO) -- We cannot store -0 in Lua 5.3+, thus we need to keep the unary expression.
 		then
-			subExpr.value = -subExpr.value
+			subExpr.value       = -subExpr.value
 			subExpr[NODE_TOKEN] = unary[NODE_TOKEN]
-			expr          = subExpr
+			expr                = subExpr
 		end
 
 		-- {...}
@@ -1403,9 +1471,9 @@ function parseExpressionInternal(tokens, tokStart, lastPrecedence) --> expressio
 		local func, tokNext, err = parseFunctionParametersAndBody(tokens, tok, funcTok)
 		if not func then return nil, tok, err end
 		func[NODE_TOKEN] = tok
-		tok        = tokNext
+		tok              = tokNext
 
-		expr       = func
+		expr             = func
 
 		-- (...)
 	elseif isToken(currentToken, "punctuation", "(") then
@@ -1729,7 +1797,7 @@ local function parseOneOrPossiblyMoreStatements(tokens, tokStart, statements) --
 		local block, tokNext, err = parseBlock(tokens, tok, tok - 1, true)
 		if not block then return false, tok, err end
 		block[NODE_TOKEN] = tok - 1
-		tok         = tokNext
+		tok               = tokNext
 
 		if not isToken(tokens[tok], "keyword", "end") then
 			return false, tok,
@@ -1760,8 +1828,8 @@ local function parseOneOrPossiblyMoreStatements(tokens, tokStart, statements) --
 		local block, tokNext, err = parseBlock(tokens, tok, tok - 1, true)
 		if not block then return false, tok, err end
 		block[NODE_TOKEN] = tok - 1
-		whileLoop.body = block
-		tok            = tokNext
+		whileLoop.body    = block
+		tok               = tokNext
 
 		if not isToken(tokens[tok], "keyword", "end") then
 			return false, tok,
@@ -2254,24 +2322,32 @@ local function tokensToAst(tokens, asBlock)
 			tokens[count] = tokens[tok]
 		end
 	end
-	local lastKept   = tokens[count]
+	local lastKept = tokens[count]
 	for i = count, 1, -1 do tokens[i + 1] = tokens[i] end
 
 	-- Dummy start token.
-	tokens[1]        = {
-		(tokens[2] and tokens[2][TOKEN_SOURCEPATH] or (lastToken and lastToken[TOKEN_SOURCEPATH] or "?")), 1, 1, 1, 1,
-		type           = "start",
-		value          = "",
+	tokens[1]         = {
+		(tokens[2] and tokens[2][TOKEN_SOURCEPATH] or (lastToken and lastToken[TOKEN_SOURCEPATH] or "?")),
+		1,
+		1,
+		1,
+		1,
+		type  = "start",
+		value = "",
 	}
 
 	-- Dummy end token.
-	local ln         = lastToken and lastToken[TOKEN_LINEEND] or 0
-	local pos        = lastToken and lastToken[TOKEN_POSITIONEND] + 1 or 0
-	count            = count + 1
+	local ln          = lastToken and lastToken[TOKEN_LINEEND] or 0
+	local pos         = lastToken and lastToken[TOKEN_POSITIONEND] + 1 or 0
+	count             = count + 1
 	tokens[count + 1] = {
-		(lastKept and lastKept[TOKEN_SOURCEPATH] or (lastToken and lastToken[TOKEN_SOURCEPATH] or "?")), ln, ln, pos, pos,
-		type           = "end",
-		value          = "",
+		(lastKept and lastKept[TOKEN_SOURCEPATH] or (lastToken and lastToken[TOKEN_SOURCEPATH] or "?")),
+		ln,
+		ln,
+		pos,
+		pos,
+		type  = "end",
+		value = "",
 	}
 	-- Clear stale duplicate references left behind by the compaction so the array
 	-- holds no extra pointers.
@@ -2555,9 +2631,11 @@ local function findParentStatementAndBlockOrNodeOfInterest(node, declIdent)
 end
 
 -- foundCurrentDeclIdent = lookForCurrentDeclIdentAndRegisterCurrentIdentAsWatcherInBlock( declIdentWatchers, currentIdentOrVararg, block, statementStartIndex )
-local function lookForCurrentDeclIdentAndRegisterCurrentIdentAsWatcherInBlock(declIdentWatchers, currentIdentOrVararg, block, iStart)
-	local statements           = block.statements
-	local currentDeclIdent     = currentIdentOrVararg.declaration
+-- Side note from fivebuss, WHAT THE HELL IS THIS FUNCTION NAME? Descriptive? its called a comment!!!!!!
+local function lookForCurrentDeclIdentAndRegisterCurrentIdentAsWatcherInBlock(declIdentWatchers, currentIdentOrVararg,
+																			  block, iStart)
+	local statements       = block.statements
+	local currentDeclIdent = currentIdentOrVararg.declaration
 
 	for i = iStart, 1, -1 do
 		local statement = statements[i]
@@ -2580,7 +2658,7 @@ end
 
 local function getInformationAboutIdentifiersAndUpdateReferences(node)
 	local idents            = {}
-	local declIdentWatchers = setmetatable({}, {__mode = "k"}) --[[ [declIdent1]={identOrVararg1,...}, ... ]]
+	local declIdentWatchers = setmetatable({}, { __mode = "k" }) --[[ [declIdent1]={identOrVararg1,...}, ... ]]
 
 	traverseTree(node, function(node, parent, container, key)
 		node[NODE_PARENT]    = parent
@@ -2682,7 +2760,7 @@ do
 			local g         = nameGeneration
 
 			for i = 1, 1 / 0 do
-				g              = g - 1
+				g               = g - 1
 				local charBank  = (i == 1) and BANK_LETTERS or BANK_ALPHANUM
 				local charIndex = g % #charBank + 1
 				charBytes[i]    = stringByte(charBank, charIndex)
@@ -2712,14 +2790,14 @@ end
 -- stats = minify( node )
 local function minify(node)
 	assertArg1("minify", 1, node, "table")
-	local stats                         = Stats()
+	local stats                     = Stats()
 
 	-- @Cleanup: Use findShadows()?
-	local idents, declIdentWatchers     = getInformationAboutIdentifiersAndUpdateReferences(node)
+	local idents, declIdentWatchers = getInformationAboutIdentifiersAndUpdateReferences(node)
 	-- local funcInfos                                    = getInformationAboutFunctions(node)
 	-- local declIdentReadCount, declIdentAssignmentCount = getAccessesOfDeclaredNames(funcInfos, identInfos, declIdentWatchers)
 
-	local allDeclIdents                 = {}
+	local allDeclIdents             = {}
 
 	for _, ident in ipairs(idents) do
 		local declIdent = (ident.type == "identifier") and ident.declaration or nil
@@ -3708,8 +3786,51 @@ do
 	end
 end
 
+local function toValue(node)
+	if not node then return nil, "no node" end
+	local kind = node.type
+	if kind == "literal" then
+		return node.value
+	elseif kind == "unary" and node.operator == "-" then
+		local inner = node.expression
+		if inner and inner.type == "literal" and type(inner.value) == "number" then
+			return -inner.value
+		end
+	elseif kind == "table" then
+		local result = {}
+		local index = 0
+		for _, field in ipairs(node.fields) do
+			local value, err = toValue(field.value)
+			if err then return nil, err end
+			if field.generatedKey then
+				index = index + 1
+				result[index] = value
+			else
+				local key, keyErr = toValue(field.key)
+				if keyErr then return nil, keyErr end
+				if type(key) ~= "string" and type(key) ~= "number" then
+					return nil, "unsupported table key"
+				end
+				result[key] = value
+			end
+		end
+		return result
+	elseif kind == "block" then
+		for _, statement in ipairs(node.statements) do
+			if statement.type == "return" then
+				if #statement.values ~= 1 then
+					return nil, "expected a single returned value"
+				end
+				return toValue(statement.values[1])
+			end
+		end
+		return nil, "no return statement"
+	end
+	return nil, "unsupported expression: " .. tostring(kind)
+end
+
 ---@diagnostic disable-next-line: lowercase-global
-parser = {
+local parser = {
 	--
 	-- Functions.
 	--
@@ -3722,6 +3843,7 @@ parser = {
 
 	-- Conversion.
 	toLua = toLua,
+	toValue = toValue,
 
 	-- Cache management.
 	clearCaches = clearCaches,

@@ -3,6 +3,7 @@
 
 local filesystem = require("filesystem")
 local getopt     = require("ksh.getopt")
+local udfs       = polaris.udfs
 
 local terse      = false
 local fsMode     = false
@@ -62,6 +63,44 @@ local function formatTime(ms)
         date.hour, date.min, date.sec)
 end
 
+-- Unmanaged drive stuff
+local function udfsStat(fs, relative, targetStr, st, displayPath)
+    if not st then
+        local err
+        st, err = fs.stat(relative)
+        if not st then
+            io.writelnError("stat: " .. targetStr .. ": " .. tostring(err))
+            return false
+        end
+    end
+
+    local total = fs.getTotalSpace()
+    local used = total - fs.getFreeSpace()
+    if terse then
+        io.writeln(table.concat({
+            targetStr, tostring(fs.address), tostring(st.inode), st.type,
+            tostring(st.size), tostring(st.blocks), tostring(st.parent),
+            st.uuid, tostring(used), tostring(total),
+        }, " "))
+    else
+        io.writeln("  File: " .. (displayPath or targetStr))
+        io.writeln("  UDFS: " .. tostring(fs.address))
+        io.writeln("  Type: " .. st.type)
+        io.writeln(" Inode: " .. tostring(st.inode))
+        io.writeln("  Size: " .. tostring(st.size))
+        io.writeln("Blocks: " .. tostring(st.blocks))
+        io.writeln("Parent: " .. tostring(st.parent))
+        io.writeln(" Flags: " .. tostring(st.flags) ..
+            (st.readOnly and " (ro)" or ""))
+        io.writeln("  UUID: " .. st.uuid)
+        io.writeln("Created: " .. tostring(st.created))
+        io.writeln("Modified: " .. tostring(st.modified))
+        io.writeln("   Used: " .. tostring(used))
+        io.writeln("  Total: " .. tostring(total))
+    end
+    return true
+end
+
 local function fileType(fullPath)
     local isLink, target = filesystem.isLink(fullPath)
     if isLink then
@@ -75,8 +114,9 @@ end
 
 local function statFile(targetStr)
     local fullPath = console.resolvePath(console.currPath(), targetStr)
+    local isLink, linkTarget, linkKind = filesystem.isLink(fullPath)
 
-    if not filesystem.exists(fullPath) then
+    if not isLink and not filesystem.exists(fullPath) then
         io.writelnError("stat: cannot stat '" .. targetStr .. "': No such file or directory")
         return false
     end
@@ -96,6 +136,39 @@ local function statFile(targetStr)
         end
     end
 
+    if isLink and not followLink then
+        if linkKind == "fs" then
+            local fs, relative = udfs and udfs.fromPath and udfs.fromPath(fullPath)
+            if fs and fs.lstat then
+                local st, err = fs.lstat(relative or "/")
+                if not st then
+                    io.writelnError("stat: " .. targetStr .. ": " .. tostring(err))
+                    return false
+                end
+
+                return udfsStat(fs, relative or "/", targetStr, st,
+                    targetStr .. " -> " .. tostring(linkTarget))
+            end
+        end
+        -- VFS softlink (in-memory) limited view
+        if terse then
+            io.writeln(table.concat({
+                targetStr, "0", "symlink", "unknown", fullPath, linkTarget or "",
+            }, " "))
+        else
+            io.writeln("  File: " .. targetStr)
+            io.writeln("  Link: -> " .. tostring(linkTarget))
+            io.writeln("  Type: symlink")
+            io.writeln("  Real: " .. fullPath)
+        end
+        return true
+    end
+
+    if udfs and udfs.fromPath then
+        local fs, relative = udfs.fromPath(statPath)
+        if fs then return udfsStat(fs, relative or "/", targetStr) end
+    end
+
     if fsMode then
         -- FS info
         local proxy, mountPath = filesystem.get(statPath)
@@ -106,6 +179,7 @@ local function statFile(targetStr)
 
         local lbl = proxyCall(proxy, "getLabel")
         if not lbl or lbl == "" then lbl = tostring(proxy.address or "?") end
+        
         local addr  = tostring(proxy.address or "?")
         local used  = proxyCall(proxy, "spaceUsed") or 0
         local total = proxyCall(proxy, "spaceTotal") or 0

@@ -1,0 +1,21 @@
+return {
+    name = "kernel",
+    bundle = "/sys/kernel/kmodules.lua",
+    files = {
+        "/sys/kernel/modules/buffer.lua",
+        "/sys/kernel/modules/devfs.lua",
+        "/sys/kernel/modules/env.lua",
+        "/sys/kernel/modules/event.lua",
+        "/sys/kernel/modules/event_internals.lua",
+        "/sys/kernel/modules/io.lua",
+        "/sys/kernel/modules/log.lua",
+        "/sys/kernel/modules/process.lua",
+        "/sys/kernel/modules/procfs.lua",
+        "/sys/kernel/modules/ringbuffer.lua",
+        "/sys/kernel/modules/scheduler.lua",
+        "/sys/kernel/modules/services.lua",
+        "/sys/kernel/modules/syscall.lua",
+        "/sys/kernel/modules/tty.lua",
+    },
+    minify = true,
+}

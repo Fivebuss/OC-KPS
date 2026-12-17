@@ -1,0 +1,10 @@
+return {
+    name = "bootscripts",
+    bundle = "/boot/bootscripts.lua",
+    files = {
+        "/boot/00_base.lua",
+        "/boot/01_devices.lua",
+        "/boot/02_console.lua",
+    },
+    minify = true,
+}
