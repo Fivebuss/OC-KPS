@@ -22,8 +22,10 @@ local function segments(path)
     return parts
 end
 
-local function findNode(path, create, resolve_links)
+local function findNode(path, create, resolve_links, depth)
     checkArg(1, path, "string")
+    depth = depth or 0
+    if depth > 40 then return nil, "too many levels of symbolic links" end
     for k in pairs(visited) do visited[k] = nil end
     for k in pairs(ancestry) do ancestry[k] = nil end
     local parts = segments(path)
@@ -79,6 +81,36 @@ local function findNode(path, create, resolve_links)
         rest = rest and filesystem.concat(node.name, rest) or node.name
         node = node.parent
     end
+
+    if resolve_links and node and node.fs and rest and node.fs.isLink then
+        local count = 0
+        while count < 40 do
+            count = count + 1
+            local isLink, target = node.fs.isLink(rest)
+            if not isLink or type(target) ~= "string" then break end
+
+            local newNode, newRest = findNode(target, false, true, depth + 1)
+            local isUdfs = newNode and newNode.fs and
+                (newNode.fs.type == "udfs" or newNode.fs.driveAddress)
+            if not (isUdfs and newRest) then
+                local mountPath = ""
+                local n = node
+                while n and n.parent do
+                    mountPath = filesystem.concat(n.name, mountPath)
+                    n = n.parent
+                end
+
+                mountPath = filesystem.canonical(mountPath)
+                if mountPath ~= "/" then mountPath = "/" .. mountPath end
+
+                local fullTarget = filesystem.concat(mountPath, target)
+                newNode, newRest = findNode(fullTarget, false, true, depth + 1)
+            end
+            if not (newNode and newNode.fs and newRest) then break end
+            node, rest = newNode, newRest
+        end
+    end
+
     return node, rest, vnode, vrest
 end
 
@@ -121,8 +153,19 @@ end
 
 function filesystem.realPath(path)
     checkArg(1, path, "string")
-    local node, rest = findNode(path, false, true)
+    local node
+    local rest
+    node, rest = findNode(path, false, true)
     if not node then return nil, rest end
+
+    if node.fs and node.fs.realPath and rest then
+        local resolved, reason = node.fs.realPath(rest)
+        if not resolved then return nil, reason end
+
+        rest = resolved:gsub("^/+", "")
+        if rest == "" then rest = nil end
+    end
+
     local parts = { rest or nil }
     repeat
         table.insert(parts, 1, node.name)
@@ -220,6 +263,9 @@ function filesystem.exists(path)
     if not vrest or vnode.links[vrest] then -- virtual directory or symbolic link
         return true
     elseif node and node.fs then
+        if node.fs.isLink and node.fs.isLink(rest) then
+            return true -- dangling symlinks still exist
+        end
         return node.fs.exists(rest)
     end
     return false
@@ -389,6 +435,66 @@ function filesystem.link(target, linkpath)
     return true
 end
 
+-- Needs an unmanaged fs that supports it!
+function filesystem.hardlink(target, linkpath)
+    checkArg(1, target, "string")
+    checkArg(2, linkpath, "string")
+
+    local node, rest = findNode(target, false, true)
+    if not node or not node.fs or not rest or not node.fs.link then
+        return nil, "operation not supported by FS"
+    end
+
+    local destNode, destRest = findNode(linkpath, false, true)
+    if not destNode or destNode.fs ~= node.fs or not destRest then
+        return nil, "cannot link across drives"
+    end
+
+    return node.fs.link(rest, destRest)
+end
+
+--
+function filesystem.symlink(target, linkpath)
+    checkArg(1, target, "string")
+    checkArg(2, linkpath, "string")
+
+    local node, rest = findNode(target, false, true)
+    if not node or not node.fs or not rest then
+        return nil, "operation not supported by FS"
+    end
+
+    if not node.fs.symlink then
+        return nil, "cannot link across drives"
+    end
+
+    local destNode, destRest = findNode(linkpath, false, true)
+    if not destNode or not destNode.fs or not destRest then
+        return nil, "cannot link across drives"
+    end
+    if not destNode.fs.symlink then
+        return nil, "cannot link across drives"
+    end
+
+    local targetPath
+    if destNode.fs == node.fs then
+        targetPath = "/" .. rest
+    else
+        local mountPath = ""
+        local n = node
+        while n and n.parent do
+            mountPath = filesystem.concat(n.name, mountPath)
+            n = n.parent
+        end
+
+        mountPath = filesystem.canonical(mountPath)
+        
+        if mountPath ~= "/" then mountPath = "/" .. mountPath end
+        targetPath = filesystem.concat(mountPath, rest)
+    end
+
+    return destNode.fs.symlink(targetPath, destRest)
+end
+
 function filesystem.umount(fsOrPath)
     checkArg(1, fsOrPath, "string", "table")
     local real
@@ -447,9 +553,41 @@ function filesystem.isLink(path)
     -- but we can have a target when there is a link at
     -- the mount point root, with the same name
     if not vrest and target ~= nil then
-        return true, target
+        return true, target, "vfs"
     end
+
+    -- On-disk?
+    if node.fs and node.fs.isLink then
+        local linkPath = rest and (rest .. "/" .. name) or name
+        local isLink, linkTarget = node.fs.isLink(linkPath)
+        if isLink then return true, linkTarget, "fs" end
+        return isLink, linkTarget
+    end
+
     return false
+end
+
+function filesystem.lstat(path)
+    local name = filesystem.name(path)
+    local node, rest, vnode, vrest = filesystem.findNode(filesystem.path(path), false, true)
+    if not node then return nil, rest end
+
+    local target = vnode.links[name]
+    if not vrest and target ~= nil then
+        return {
+            type = "symlink",
+            target = target,
+            size = 0,
+            vfs = true,
+        }
+    end
+
+    if node.fs and node.fs.lstat then
+        local linkPath = rest and (rest .. "/" .. name) or name
+        return node.fs.lstat(linkPath)
+    end
+
+    return filesystem.stat(path)
 end
 
 function filesystem.copy(fromPath, toPath)

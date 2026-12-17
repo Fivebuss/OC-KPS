@@ -5,34 +5,48 @@ local filesystem = require("filesystem")
 
 local args = { ... }
 
+local function resolveSource(source)
+    -- I support /dev mostly for udfs
+    -- if if if if if if
+    if type(source) == "string" and source:match("^/dev/") then
+        local polaris = _G.polaris
+        if polaris.devfs then
+            local device = polaris.devfs.getDevice(source)
+            if device then
+                if device.type == "filesystem" or device.udfsDrive or device.address then
+                    if device.udfsDrive then
+                        -- Get the proxy itself
+                        local udfs = polaris.udfs
+                        if udfs then
+                            return udfs.proxy(device.udfsDrive)
+                        end
+                    elseif device.address then
+                        return device.address
+                    end
+                end
+            end
+        end
+    end
+    return source
+end
+
 for _, a in ipairs(args) do
     if a == "--help" then
         io.writeln("Usage: mount [-b] SOURCE TARGET")
         io.writeln("Mounts SOURCE to TARGET")
-        io.writeln("SOURCE must be a filesystem component address or an existing mount path")
-        io.writeln("TARGET must be a path. It does not have to exist and will replace existing!")
+        io.writeln("SOURCE can be:")
+        io.writeln("  - filesystem component address")
+        io.writeln("  - /dev/ path (e.g. /dev/ud0 for UDFS)")
+        io.writeln("  - existing mount path (for bind mount with -b)")
+        io.writeln("TARGET must be an absolute path")
         io.writeln("  -b, bind mounts a folder to another")
         os.exit(0)
     end
 end
 
 if #args == 2 then
-    local address = args[1]
+    local source = resolveSource(args[1])
     local path = args[2]
-
-    -- Check if its a valid address
-    if type(address) ~= "string"
-        or not address:match(
-            "^%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x$"
-        ) then
-        io.writelnError("mount: invalid filesystem address")
-        os.exit(1)
-    end
-
-    if component.type(address) ~= "filesystem" then
-        io.writelnError("mount: component address is not a filesystem")
-        os.exit(1)
-    end
 
     if type(path) ~= "string"
         or not path:match("^/.*$") then
@@ -40,7 +54,27 @@ if #args == 2 then
         os.exit(1)
     end
 
-    local ok, err = filesystem.mount(address, path)
+    local ok, err
+
+    if type(source) == "string" then
+        -- Component address
+        if not source:match(
+                "^%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x$"
+            ) then
+            io.writelnError("mount: invalid filesystem address")
+            os.exit(1)
+        end
+
+        if component.type(source) ~= "filesystem" then
+            io.writelnError("mount: component address is not a filesystem")
+            os.exit(1)
+        end
+
+        ok, err = filesystem.mount(source, path)
+    else
+        -- Filesystem proxy (from /dev/)
+        ok, err = filesystem.mount(source, path)
+    end
 
     if not ok then
         io.writelnError("mount: filesystem error: " .. tostring(err))
@@ -74,7 +108,7 @@ elseif #args == 3 and args[1] == "-b" then
     end
 else
     io.writelnError("mount: invalid arguments")
-    io.writelnError("Usage: mount [-b] (path or address) (target path)")
+    io.writelnError("Usage: mount [-b] (address or /dev/path) (target path)")
     os.exit(1)
 end
 

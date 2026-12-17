@@ -33,6 +33,14 @@ local function label(fs)
         return "?"
     end
 
+    if fs.driveAddress and polaris and polaris.udfs and polaris.udfs.devices then
+        local devices = polaris.udfs.devices()
+        local dev = devices and devices[fs.driveAddress]
+        if dev then
+            return dev:match("[^/]+$") or dev
+        end
+    end
+
     if fs.getLabel then
         local ok, value = pcall(fs.getLabel)
         if ok and value and value ~= "" then
@@ -44,13 +52,17 @@ local function label(fs)
 end
 
 local function address(fs)
-    return fs and tostring(fs.address or "?") or "?"
+    if not fs then return "?" end
+    if fs.address then return tostring(fs.address) end
+    if fs.udfsDrive then return "/dev/ud" .. (fs.udfsIndex or "?") end
+    if fs.udfs then return "udfs:" .. tostring(fs.udfs.address or "?") end
+    return "?"
 end
 
 local function printMounts()
     io.writeln("Filesystem mounts:")
     io.writeln(string.format("%-28s  %-20s  %s",
-        "MOUNT POINT", "LABEL", "ADDRESS"))
+        "MOUNT POINT", "LABEL", "SOURCE"))
 
     local iter = filesystem.mounts()
     local mounts = {}

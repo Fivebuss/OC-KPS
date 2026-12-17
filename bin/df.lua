@@ -94,6 +94,15 @@ local rows = { { "Filesystem", "Used", "Available", "Use%", "Mounted on" } }
 for proxy, path in pairs(mounts) do
     local lbl = proxyCall(proxy, "getLabel")
     if not lbl or lbl == "" then lbl = tostring(proxy.address or "?") end
+
+    -- Map UDFS to block device name (e.g., "ud0")
+    if proxy.driveAddress and polaris and polaris.udfs and polaris.udfs.devices then
+        local devices = polaris.udfs.devices()
+        local dev = devices and devices[proxy.driveAddress]
+        if dev then
+            lbl = dev:match("[^/]+$") or dev
+        end
+    end
     local used  = proxyCall(proxy, "spaceUsed") or 0
     local total = proxyCall(proxy, "spaceTotal") or 0
     local available, percent

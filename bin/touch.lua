@@ -39,7 +39,7 @@ for _, rawTarget in ipairs(files) do
     )
 
     -- Can I cheat and just do this for both cases lol
-    local ok, reason = io.open(full, "wb")
+    local ok, reason = io.open(full, "ab") -- Oh lord I mistyped and it deleted files welp
 
     if not ok then
         io.writelnError(

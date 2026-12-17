@@ -89,7 +89,7 @@ end
 
 -- Readline is alot better now
 local termio = require("termio")
-local readline = require("ksh.readline")
+local readline = require("ksh.readline.readline")
 
 local session
 if ctty then
