@@ -2,6 +2,7 @@
 workspace/
 *.code-workspace
 *.zip
+*.bak
 ref/
 /home/*
 !/home/root/

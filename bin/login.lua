@@ -75,7 +75,7 @@ local function launch(path, label, user, uid, args)
         gpu   = gpu,
         owner = sessionPid,
     })
-    sessionTty:setCursorShape("underline")
+    sessionTty:setCursorShape("invert")
 
     process.create(sessionPid, sessionTty.reader, sessionTty, sessionTty)
 

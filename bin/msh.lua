@@ -6,7 +6,7 @@ local filesystem = require("filesystem")
 local io = polaris.io
 local unicode = require("unicode")
 local termio = require("termio") -- finally because event handlers SUCK
-local readline = require("ksh.readline")
+local readline = require("ksh.readline.readline")
 -- Errors exist yay
 local function writeRed(stream, ...)
     stream:write("\27[31m")
@@ -1087,7 +1087,28 @@ function builtins.exit(_, _, stdout)
         stdout:write("exit\n")
     end
     if not st().inCommandString then
+        tty.onSignal = prevOnSignal
         process.exit()
+    end
+end
+
+function builtins.setcomp(args, _, stdout, stderr)
+    local readline = require("ksh.readline.readline")
+    if #args == 0 then
+        stdout:write("Usage: setcomp true|false\n")
+        return
+    end
+    
+    local val = args[1]
+    if val == "true" then
+        readline.setCompletion(true)
+        stdout:write("completion enabled\n")
+    elseif val == "false" then
+        readline.setCompletion(false)
+        stdout:write("completion disabled\n")
+    else
+        stderr:write("setcomp: invalid argument: " .. val .. "\n")
+        stderr:write("Usage: setcomp true|false\n")
     end
 end
 
@@ -1910,6 +1931,8 @@ local lineEditor = readline.new(termioSession, {
 })
 
 -- Loop. I hate this.
+local shellUid
+local shellPid
 
 local function shellLoop()
     local env = polaris.env.current()
@@ -1962,6 +1985,7 @@ shellPid = process.self().pid
 process.setHandle("HUP", function()
     drawPrompt()
 end)
+ 
 local ok, err = pcall(shellLoop)
 tty.onSignal = prevOnSignal
 if not ok then

@@ -39,17 +39,25 @@ Though if you look at everything here, it makes sense why. I hope
   * CTRL D is real. Yes, it functions like bash. I hope. Most arduous part of this project believe it or not...
 * Readline
   * The usual arrow key navigation and command history
-  * Works with unicode
-  * Supports a few bash shortcuts and keybinds:
-    * Home/End
-    * CTRL A/E
-    * CTRL L
-  * Usable all over with little difficulty (It's a pretty portable library)
-  * (Half broken) multi-line support
+  * Works with unicode decently well
+  * Easily portable and reusable
+  * Decently usable line wrap
+  * Copy paste
+  * Supports these things:
+    * Emacs line editing keys (mostly, no transpose or alt keys)
+    * CTRL+D
+    * CTRL+L clear
+    * CTRL+_ (undo)
+    * Tab (see below)
+  * Tab completion
+    * Faster than openOS by ALOT
+    * Does need definitions for each command however
+    * In the future will allow for programmable completion (Like normal args)
+    * Disabled by default for now (Do ``setcomp true`` to enable)
 * Coreutils:
   * Most i/o tools (cat, tee, head, wc, tail, even printf*)
   * A lua shell somewhat similiar to openOS's
-  * Basic FS tools (du, df, stat, rm, mv, cp, dd, etc)
+  * Basic FS tools (du, df, stat, ln, rm, mv, cp, dd, etc)
   * Some process tools (ps, pstree, kill, env)
   * Environment stuff (env, lua, ksh ``<file>`` to run)
   * mount tools including easy bind mounting
@@ -102,6 +110,7 @@ Minimal is ~620k of storage space. It is lacking:
 * bit32 compat lib
 * Some debugging tools
 * All networking
+* Unmanaged filesystem support
 
 The main version includes all of this, at ~1.1MB. Networking needs alot more ram and a modem (or linked card) of course\
 Due to lacking sources, keep in mind that any weirdness you run into with the kernel won't have line numbers in stack traces!\
@@ -130,7 +139,6 @@ If you are on 1.12.2 you should have lua 5.4 available, switch to it and ram usa
 
 ## Roadmap
 Mostly just finishing aformentioned gaps but here:
-* fancy tab completion
 * wget
 * Shell scripting part 2 (Right now it doesnt support stuff like if/fi)
 * Some kind of virtual console system, PTS/PTY is too complex to bother with though
@@ -150,6 +158,8 @@ Sure multi-user is a thing but:
 
 ## Regarding /usr
 knet is a update and port of osinetwork. It's WIP and still yet to split from the main OS
+udfs is an unmanaged drive filesystem, it's so far the only thing I found working for it.\
+It is very much not finished and extremely ram-intensive
 
 ## Lets talk about kernel module and boot script compilation
 Using my fork of DumbLuaParser I parse, minify, escape and shove boot scripts and kernel modules into "bundled" files. This removes ALOT of i/o cost and even ram use funnily enough. \

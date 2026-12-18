@@ -5,7 +5,7 @@ local io = polaris.io
 local text = require("text")
 local unicode = require("unicode")
 local termio = require("termio") -- finally because event handlers SUCK
-local readline = require("ksh.readline")
+local readline = require("ksh.readline.readline")
 
 -- Errors exist yay
 local function writeRed(stream, ...)
@@ -166,9 +166,6 @@ end
 local signalPrompt = false
 local prevOnSignal = tty.onSignal
 tty.onSignal = function(_, sig)
-    if shellUid then
-        process.signalGroup(shellUid, process.GID.FG, sig)
-    end
     -- Deal with jobs
     if shellState.fgBusy and shellState.currJob and shellState.currJob.pid then
         local job = shellState.currJob
@@ -1806,11 +1803,35 @@ function builtins.exit(args, _, stdout)
     if args and args[1] then
         code = math.floor(tonumber(args[1]) or code)
     end
+
     if code < 0 then code = 0 end
     if interactive then
         stdout:write("exit\n")
     end
+    
+    -- Small CTRL+C thing
+    tty.onSignal = prevOnSignal
     process.exit(code)
+end
+
+function builtins.setcomp(args, _, stdout, stderr)
+    local readline = require("ksh.readline.readline")
+    if #args == 0 then
+        stdout:write("Usage: setcomp true|false\n")
+        return
+    end
+    
+    local val = args[1]
+    if val == "true" then
+        readline.setCompletion(true)
+        stdout:write("completion enabled\n")
+    elseif val == "false" then
+        readline.setCompletion(false)
+        stdout:write("completion disabled\n")
+    else
+        stderr:write("setcomp: invalid argument: " .. val .. "\n")
+        stderr:write("Usage: setcomp true|false\n")
+    end
 end
 
 function builtins.clear()
@@ -1834,6 +1855,9 @@ function builtins.cd(args, _, _, _)
         return
     end
     st().currPath = full
+
+    -- Fix
+    env.setenv("PWD", full)
     st().lastExitCode = 0
 end
 
@@ -3407,6 +3431,7 @@ local termioSession = termio.open({ kind = "tty", tty = tty })
 local lineEditor = readline.new(termioSession, {
     prompt = function() return st().currPath .. "> " end,
 })
+-- readline.setCompletion(true)
 
 -- Loop. I hate this.
 
