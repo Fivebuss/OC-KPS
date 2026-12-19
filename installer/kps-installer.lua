@@ -41,12 +41,13 @@ local function ask(prompt)
     return false
 end
 
--- I know hardcoded updates is a bad idea but it works fine I guess now that the system is a bit more stable
-local COMMIT = "68210902c981585cd258a8ecc7955baa2dde90f1"
-local MINIMAL_COMMIT = "d7c3b615c340cffb605b5e4c16f7fd5f97355394"
+-- Finally latest commit
+local REPO = "Fivebuss/OC-KPS"
+local BRANCH = "main"
+local MINIMAL_BRANCH = "installer-things"
 local VERSION = "0.6"
 local KVERSION = "0.8"
-local IVERSION = "0.2"
+local IVERSION = "0.3"
 
 term.clear()
 iw("Welcome to the Kinda-Posix-System Installer")
@@ -115,14 +116,14 @@ iw("Installer: Stage 1 checks")
 
 local isMinimal = ask("Minimal install? [Y/N]")
 
-local commit
+local branch
 if isMinimal then
     iw("Minimal install selected")
-    commit = MINIMAL_COMMIT
+    branch = MINIMAL_BRANCH
 else
     iw("Full install selected")
     iw("You will need to setup networking yourself")
-    commit = COMMIT
+    branch = BRANCH
 end
 
 local blacklist = {
@@ -369,6 +370,32 @@ local function wget(url, path, quiet)
     return true
 end
 
+-- Current commit
+local function resolveBranchCommit(branch)
+    local url = "https://api.github.com/repos/" .. REPO .. "/git/refs/heads/" .. branch
+    local path = "/tmp/installer/ref.json"
+
+    local ok, err = wget(url, path, true)
+    if not ok then
+        return nil, err
+    end
+
+    local f, ferr = io.open(path, "r")
+    if not f then
+        return nil, ferr or "File error"
+    end
+
+    local raw = f:read("*a")
+    f:close()
+
+    local sha = raw:match('"sha"%s*:%s*"(.-)"')
+    if not sha then
+        return nil, "could not parse commit from response"
+    end
+
+    return sha
+end
+
 if bypass then
     iw("Skipping hardware check")
 end
@@ -382,8 +409,6 @@ if proxy.spaceUsed() > 512 then
 end
 
 -- I finally download it...
-
-local REPO = "Fivebuss/OC-KPS"
 
 local function parseManifestNames(raw)
     local names = {}
@@ -488,6 +513,16 @@ local function downloadOS(targetPath, blacklist, commit)
 
     iw("Download complete: " .. done .. " files, " .. skipped .. " skipped, " .. failed .. " failed")
 end
+
+iw("Fetching version for '" .. branch .. "'...")
+local commit, resolveErr = resolveBranchCommit(branch)
+
+if not commit then
+    stderr:write("Installation failed: could not resolve latest commit: " .. tostring(resolveErr) .. "\n")
+    os.exit(1)
+end
+
+iw("Latest commit: " .. commit)
 
 iw("Ready to install KPS!")
 iw("CTRL+ALT+C to abort\nInstalling in")
