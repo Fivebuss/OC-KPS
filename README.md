@@ -109,8 +109,7 @@ Minimal is ~620k of storage space. It is lacking:
 * Kmake/Luaparser
 * bit32 compat lib
 * Some debugging tools
-* All networking
-* Unmanaged filesystem support
+* See below about /usr
 
 The main version includes all of this, at ~1.1MB. Networking needs alot more ram and a modem (or linked card) of course\
 Due to lacking sources, keep in mind that any weirdness you run into with the kernel won't have line numbers in stack traces!\
@@ -157,9 +156,8 @@ Sure multi-user is a thing but:
   * I also cannot be bothered as that would be a larger undertaking than the entire OS
 
 ## Regarding /usr
-knet is a update and port of osinetwork. It's WIP and still yet to split from the main OS
-udfs is an unmanaged drive filesystem, it's so far the only thing I found working for it.\
-It is very much not finished and extremely ram-intensive
+It is in the process of moving to https://github.com/Fivebuss/OC-Projects/tree/main \
+A package manager is in the works and the "Main" install branch will lose /usr by default
 
 ## Lets talk about kernel module and boot script compilation
 Using my fork of DumbLuaParser I parse, minify, escape and shove boot scripts and kernel modules into "bundled" files. This removes ALOT of i/o cost and even ram use funnily enough. \
