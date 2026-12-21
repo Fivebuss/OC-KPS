@@ -11,3 +11,5 @@ ref/
 /sys/log
 /usr/*
 usr/
+*-local.json
+*-list.json
