@@ -948,16 +948,41 @@ local function uninstallPackage(pack)
         return tostring(a) > tostring(b)
     end)
 
+    local directories = {}
     for _, rel in ipairs(files) do
         local clean = libtar.normalizeEntry(tostring(rel))
         if clean ~= "" then
             local path = fs.concat(INSTALL_ROOT, clean)
-            if fs.exists(path) then
+            if fs.exists(path) and not fs.isDirectory(path) then
                 local ok, reason = fs.remove(path)
                 if not ok then
                     io.stderr:write("Could not remove " .. path .. ": " .. tostring(reason) .. "\n")
                 else
                     io.write("Removed " .. path .. "\n")
+                end
+            elseif clean:sub(-1) == "/" or (fs.exists(path) and fs.isDirectory(path)) then
+                directories[#directories + 1] = path
+            end
+        end
+    end
+
+    -- Should probably only remove if empty lol
+    table.sort(directories, function(a, b)
+        return #a > #b
+    end)
+
+    for _, path in ipairs(directories) do
+        if fs.exists(path) and fs.isDirectory(path) then
+            local entries = fs.list(path)
+            local empty = entries and entries() == nil
+
+            if empty then
+                local ok, reason = fs.remove(path)
+
+                if not ok then
+                    io.stderr:write("Could not remove directory " .. path .. ": " .. tostring(reason) .. "\n")
+                else
+                    io.write("Removed directory " .. path .. "\n")
                 end
             end
         end
