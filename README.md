@@ -66,6 +66,7 @@ Though if you look at everything here, it makes sense why. I hope
   * a tar archiver and unarchiver. It's pretty neat, thanks mpmxyz
   * Some system-specific tools
   * Other misc things that aren't worth mentioning
+  * kpkg, install some of the extras. See below
 * Alot of ram use. Seriously, alot. ~420k idle total for one GPU lmao
 
 #### Main libraries
@@ -111,7 +112,6 @@ Minimal is ~620k of storage space. It is lacking:
 * Some debugging tools
 * See below about /usr
 
-The main version includes all of this, at ~1.1MB. Networking needs alot more ram and a modem (or linked card) of course\
 Due to lacking sources, keep in mind that any weirdness you run into with the kernel won't have line numbers in stack traces!\
 And the kernel config ``kernel_use_compiled_modules`` will just cause it to crash
 
@@ -141,7 +141,6 @@ Mostly just finishing aformentioned gaps but here:
 * wget
 * Shell scripting part 2 (Right now it doesnt support stuff like if/fi)
 * Some kind of virtual console system, PTS/PTY is too complex to bother with though
-* tar package system for optional things, notably networking and multi-gpu as the mgpu driver (only one right now) is very slow due to OC component call times
 * bugfix everything I can find
 * Optimization. Very little done so for the ram side (420k is outrageous)
 * **Actual release** and make documentation
@@ -156,8 +155,9 @@ Sure multi-user is a thing but:
   * I also cannot be bothered as that would be a larger undertaking than the entire OS
 
 ## Regarding /usr
-It is in the process of moving to https://github.com/Fivebuss/OC-Projects/tree/main \
-A package manager is in the works and the "Main" install branch will lose /usr by default
+The kpkg util now pulls kps-extras by default, as of now it has:
+* udfs: unmanaged filesystem for drive component
+* knet: osinetwork port with a load of additions and changes. ipv4/tcp/udp stack
 
 ## Lets talk about kernel module and boot script compilation
 Using my fork of DumbLuaParser I parse, minify, escape and shove boot scripts and kernel modules into "bundled" files. This removes ALOT of i/o cost and even ram use funnily enough. \
