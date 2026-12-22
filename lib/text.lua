@@ -1,4 +1,4 @@
--- Ported from openOS and I stripped out streams as I have no use for them.
+-- Ported (more like ship of theseusd) from openOS and I stripped out streams as I have no use for them.
 -- Also I added &N> support
 
 local unicode = require("unicode")

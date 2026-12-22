@@ -32,12 +32,65 @@ function completion.complete(buf, pos, cycle)
 	local current = prefix:match("[^%s]*$") or ""
 	local before = prefix:sub(1, #prefix - #current)
 
+	local function listDir(path)
+		local files, dirs = {}, {}
+		for entry in filesystem.list(path) do
+			local isDir = entry:sub(-1) == "/"
+			if entry:sub(1, 1) ~= "." then
+				if isDir then
+					dirs[#dirs + 1] = entry
+				else
+					files[#files + 1] = entry
+				end
+			end
+		end
+		return files, dirs
+	end
+
+	local function descendNext()
+		cycle.dirQueueIdx = cycle.dirQueueIdx or 0
+		while cycle.dirQueueIdx < #cycle.dirQueue do
+			cycle.dirQueueIdx = cycle.dirQueueIdx + 1
+			local entry = cycle.dirQueue[cycle.dirQueueIdx]
+			local files, subdirs = listDir(entry.searchPath)
+
+			-- subdir
+			for _, sd in ipairs(subdirs) do
+				cycle.dirQueue[#cycle.dirQueue + 1] = {
+					searchPath = entry.searchPath .. sd,
+					namePrefix = entry.namePrefix .. sd,
+				}
+			end
+
+			if #files > 0 then
+				local list = {}
+				for _, f in ipairs(files) do
+					list[#list + 1] = entry.namePrefix .. f
+				end
+				cycle.list = list
+				cycle.idx = 1
+				return true
+			end
+		end
+		return false
+	end
+
 	-- Quick speed
 	if cycle.applied == prefix and cycle.list then
 		local list = cycle.list
 		local n = #list
 		if n == 0 then return nil end
+
+		local wrapped = (cycle.idx == n)
 		cycle.idx = cycle.idx % n + 1
+
+		-- wrap around
+		if wrapped and cycle.fileMode and cycle.dirQueue then
+			if descendNext() then
+				list = cycle.list
+				n = #list
+			end
+		end
 
 		local word = list[cycle.idx]
 		local start = pos - unicode.len(current)
@@ -117,6 +170,10 @@ function completion.complete(buf, pos, cycle)
 			search = filesystem.concat(getenv("PWD") or "/", dir)
 		end
 
+		-- Quick queue
+		local searchBase = search .. (search:sub(-1) == "/" and "" or "/")
+		local dirQueue = {}
+
 		for entry in filesystem.list(search) do
 			local isDir = entry:sub(-1) == "/"
 			local include = true
@@ -129,11 +186,39 @@ function completion.complete(buf, pos, cycle)
 			if include then
 				add(isDir and entry:sub(1, -2) or entry)
 			end
+
+			if kind == "file" and isDir then
+				local name = entry:sub(1, -2)
+				if name ~= "." and name ~= ".."
+					and (showHidden or name:sub(1, 1) ~= ".")
+					and name:sub(1, #base) == base then
+					dirQueue[#dirQueue + 1] = {
+						searchPath = searchBase .. name .. "/",
+						namePrefix = dir .. name .. "/",
+					}
+				end
+			end
+		end
+
+		if kind == "file" then
+			cycle.fileMode = true
+			cycle.dirQueue = dirQueue
+			cycle.dirQueueIdx = 0
+		else
+			cycle.fileMode = nil
+			cycle.dirQueue = nil
+			cycle.dirQueueIdx = nil
 		end
 	end
 
 	cycle.list = list
 	cycle.idx = 0
+
+	if #list == 0 and cycle.fileMode and cycle.dirQueue then
+		descendNext()
+		list = cycle.list
+	end
+
 	local word = list[1]
 	if not word then return nil end
 	cycle.idx = 1

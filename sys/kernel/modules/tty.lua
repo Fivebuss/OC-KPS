@@ -207,6 +207,14 @@ function tty.new(gpu, keyboard_addrs)
         end
     end
 
+    function self:onKeyUp(char, code)
+        if self.suspended then return end
+        local disc = self.discipline
+        if disc and disc.onKeyUp then
+            disc:onKeyUp(self, char, code)
+        end
+    end
+
     -- Want to read from tty? Weird but sure
 
     function self:read(n)
@@ -336,8 +344,9 @@ function tty.new(gpu, keyboard_addrs)
         if self.keyboard_addrs and not self.keyboard_addrs[kb_addr] then return end
         if sig == "key_down" then
             self:onKeyDown(char, code)
+        elseif sig == "key_up" then
+            self:onKeyUp(char, code)
         elseif sig == "clipboard" then
-            -- Clipboard event's 3rd return (char) is the text, not the 4th (code)
             self:clipboard(char)
         end
     end, math.huge, math.huge)

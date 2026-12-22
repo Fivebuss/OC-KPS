@@ -39,16 +39,11 @@ Though if you look at everything here, it makes sense why. I hope
   * CTRL D is real. Yes, it functions like bash. I hope. Most arduous part of this project believe it or not...
 * Readline
   * The usual arrow key navigation and command history
-  * Works with unicode decently well
-  * Easily portable and reusable
-  * Decently usable line wrap
-  * Copy paste
-  * Supports these things:
-    * Emacs line editing keys (mostly, no transpose or alt keys)
-    * CTRL+D
-    * CTRL+L clear
-    * CTRL+_ (undo)
-    * Tab (see below)
+  * And the rest of the emacs (bash) keys, only a few missing, like reverse search
+  * ``CTRL+L``. Where is it openOS?
+  * This includes the alt keys and transpose
+  * ``CTRL+D`` works like it should for once
+  * Cut/paste is WIP still
   * Tab completion
     * Faster than openOS by ALOT
     * Does need definitions for each command however
@@ -57,14 +52,13 @@ Though if you look at everything here, it makes sense why. I hope
 * Coreutils:
   * Most i/o tools (cat, tee, head, wc, tail, even printf*)
   * A lua shell somewhat similiar to openOS's
-  * Basic FS tools (du, df, stat, ln, rm, mv, cp, dd, etc)
+  * Basic FS tools (ls, tree, du, df, stat, ln, rm, mv, cp, dd, etc)
   * Some process tools (ps, pstree, kill, env)
   * Environment stuff (env, lua, ksh ``<file>`` to run)
   * mount tools including easy bind mounting
   * User tools (addusr, users)
   * An extremely basic text editor derived from ULOS 2's ``edit`` but with my own stuff
-  * a tar archiver and unarchiver. It's pretty neat, thanks mpmxyz
-  * Some system-specific tools
+  * A tar archiver and unarchiver. It's pretty neat, thanks mpmxyz for the initial version
   * Other misc things that aren't worth mentioning
   * kpkg, install some of the extras. See below
 * Alot of ram use. Seriously, alot. ~420k idle total for one GPU lmao
@@ -76,14 +70,14 @@ Though if you look at everything here, it makes sense why. I hope
 * component: 1:1 to openOS minus the GPU/kb handling
 * users: For multi-user things, login notably uses it
 * ksh
-  * (Only commands ran by ksh get this): console, gives current path and easy path resolving to the real path. You dont have to worry about * and such
+  * (Only commands ran by ksh get this): console, gives current path and easy path resolving to the real one. You dont have to worry about * and such yourself
   * readline
-  * port of Wobbo's getopt but with --long-flag support
+  * port of Wobbo's getopt but with ``--long-flag`` and `-` as an arg support
   * condraw, a bugfixed version of PixelToast's consoleutils
 * termio: Terminal i/o reading, may be helpful for text editors especially (kedit uses it)
 * serialization: nearly 1:1 port of openOS's though with a few bugs fixed
 * bit32 backwards compat
-* syslog, log anything you want. Similiar to minitel's
+* syslog, log anything you want to /sys/log. Similiar to minitel's
 * My fork of DumbLuaParser (Feel free to remove it)
 
 ## Installation
