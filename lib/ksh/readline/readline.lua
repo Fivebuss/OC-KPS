@@ -1,6 +1,6 @@
+---@diagnostic disable: cast-local-type
 -- /lib/ksh/readline.lua
--- Just shoved my readline code into a module.
--- It does the usual stuff, line editing, history, usual keybinds
+-- It does the expected things, line editing, history, usual keybinds
 -- May be lacking
 
 local unicode = require("unicode")
@@ -42,13 +42,14 @@ local function defaultMaxLen()
 	return 16
 end
 
-local function utf8_chars(s)
+local function chars(s)
+	local t = {}
 	local i = 0
-	return function()
+	while true do
 		i = i + 1
-
 		local c = unicode.sub(s, i, i)
-		return c ~= "" and c or nil
+		if c == "" then return t end
+		t[i] = c
 	end
 end
 
@@ -56,21 +57,17 @@ local function displayWidth(s)
 	if unicode.wlen then
 		return unicode.wlen(s)
 	end
+
 	if unicode.len then
 		return unicode.len(s)
 	end
+
 	return #s
 end
 
-local function cursorLeft(session, columns)
+local function cursor(session, columns, dir)
 	if columns > 0 then
-		session:write_str("\27[" .. columns .. "D")
-	end
-end
-
-local function cursorRight(session, columns)
-	if columns > 0 then
-		session:write_str("\27[" .. columns .. "C")
+		session:write_str("\27[" .. columns .. dir)
 	end
 end
 
@@ -135,21 +132,26 @@ function readline:read(skipPromptDraw)
 	end
 	local promptW = displayWidth(prompt)
 
-	local curRelRow = 1
-	local curRelCol = 1
-
 	local function relPos(contentW)
 		return math.floor(contentW / width) + 1, (contentW % width) + 1
 	end
 
-	local buf = {}
-	local pos = 0
+	local buf, pos = {}, 0
+	local ctrlHeld, altHeld = false, false
 	local cycle = {}
 	local hIdx = nil
 	local liveBuf = ""
-
+	local undoText, undoPos, killRing
 	local resultLine = nil
 	local done = false
+
+	local function invalidateCompletion()
+		cycle.list = nil
+		cycle.applied = nil
+		cycle.dirQueue = nil
+		cycle.dirQueueIdx = nil
+		cycle.fileMode = nil
+	end
 
 	local function bufferWidth(from, to)
 		local w = 0
@@ -171,20 +173,16 @@ function readline:read(skipPromptDraw)
 		if session.flush then session:flush() end
 	end
 
-	curRelRow, curRelCol = relPos(promptW)
-
 	local function redrawLine()
-		local line = table.concat(buf)
 		local prefixW = bufferWidth(1, pos)
 		local suffixW = bufferWidth(pos + 1, #buf)
-		local contentW = promptW + prefixW
-		local targetRow, targetCol = relPos(contentW)
+		local targetRow = relPos(promptW + prefixW)
 
 		local out = {
 			"\27[" .. anchorRow .. ";" .. anchorCol .. "H",
 			"\27[J",
 			prompt,
-			line,
+			table.concat(buf),
 		}
 
 		if suffixW > 0 then
@@ -193,38 +191,47 @@ function readline:read(skipPromptDraw)
 
 		session:write_str(table.concat(out))
 		anchorRow = session.tty.cy - (targetRow - 1)
-		curRelRow, curRelCol = targetRow, targetCol
 	end
 
-	local undoText
-	local undoPos
-	local killRing
+	-- I think this is how words get defined
+	local WORD, NOT_WORD = "[A-Za-z0-9]", "[^A-Za-z0-9]"
+	local SPACE = "%s"
+
+	local function isWord(c) return c and c:match(WORD) end
+
+	local function skipForward(i, pat)
+		while i < #buf and buf[i + 1]:match(pat) do i = i + 1 end
+		return i
+	end
+
+	local function skipBack(i, pat)
+		while i > 0 and buf[i]:match(pat) do i = i - 1 end
+		return i
+	end
+
+	local function wordEndForward(from)
+		return skipForward(skipForward(from, NOT_WORD), WORD)
+	end
+
+	-- alt +ucf
+	local function findWordEndForward()
+		local s = skipForward(pos, NOT_WORD)
+		if s >= #buf then return nil end
+		return s, skipForward(s, WORD)
+	end
+
+	local function appendRange(dst, from, to)
+		for k = from, to do dst[#dst + 1] = buf[k] end
+		return dst
+	end
 
 	local function saveUndo()
 		undoText = table.concat(buf)
 		undoPos = pos
 	end
 
-	-- Cut
-	local function killRange(from, to)
-		if to <= from then return end
-		killRing = table.concat(buf, "", from + 1, to)
-		for i = to, from + 1, -1 do table.remove(buf, i) end
-		pos = from
-		redrawLine()
-	end
-
-	-- CTRL+_
-	local function undo()
-		if undoText == nil then return end
-		local text = undoText
-		local p = undoPos
-		undoText = nil
-		undoPos = nil
-		buf = {}
-		for c in utf8_chars(text) do buf[#buf + 1] = c end
-		pos = p
-		redrawLine()
+	local function removeRange(from, to)
+		for k = to, from + 1, -1 do table.remove(buf, k) end
 	end
 
 	local function resetHistoryNavigation()
@@ -232,14 +239,57 @@ function readline:read(skipPromptDraw)
 		liveBuf = table.concat(buf)
 	end
 
-	local function replaceBuffer(text)
+	local function commitEdit()
+		invalidateCompletion()
+		resetHistoryNavigation()
+		redrawLine()
+	end
+
+	local function killRange(from, to, kill)
+		if to <= from then return end
 		saveUndo()
-		buf = {}
-		for c in utf8_chars(text) do
-			buf[#buf + 1] = c
+		if kill ~= false then
+			killRing = table.concat(buf, "", from + 1, to)
 		end
 
-		pos = #buf
+		removeRange(from, to)
+		pos = from
+		commitEdit()
+	end
+
+	-- I might reuse buffer
+	local function setBuffer(text, p)
+		local t = chars(text)
+		for k = #buf, 1, -1 do buf[k] = nil end
+		for k, c in ipairs(t) do buf[k] = c end
+
+		pos = p or #buf
+		invalidateCompletion()
+	end
+
+	local function insertText(text)
+		saveUndo()
+		local t = chars(text)
+		for i = #t, 1, -1 do table.insert(buf, pos + 1, t[i]) end
+		pos = pos + #t
+
+		invalidateCompletion()
+		resetHistoryNavigation()
+	end
+
+	-- CTRL+_
+	local function undo()
+		if undoText == nil then return end
+		local text, p = undoText, undoPos
+		undoText, undoPos = nil, nil
+
+		setBuffer(text, p)
+		redrawLine()
+	end
+
+	local function replaceBuffer(text)
+		saveUndo()
+		setBuffer(text)
 	end
 
 	local function historyUp()
@@ -264,11 +314,7 @@ function readline:read(skipPromptDraw)
 		if hIdx >= #h then
 			hIdx = nil
 			saveUndo()
-			buf = {}
-			for c in utf8_chars(liveBuf) do
-				buf[#buf + 1] = c
-			end
-			pos = #buf
+			setBuffer(liveBuf)
 		else
 			hIdx = hIdx + 1
 			replaceBuffer(h[hIdx])
@@ -291,13 +337,14 @@ function readline:read(skipPromptDraw)
 		if pos > 0 then
 			saveUndo()
 			table.remove(buf, pos)
+			invalidateCompletion()
+
 			pos = pos - 1
 			resetHistoryNavigation()
 			if pos == #buf then
 				if session.attributes.echo then
 					session:write_str("\27[D \27[D")
 				end
-				curRelRow, curRelCol = relPos(promptW + bufferWidth(1, pos))
 			else
 				redrawLine()
 			end
@@ -309,20 +356,21 @@ function readline:read(skipPromptDraw)
 		if pos < #buf then
 			saveUndo()
 			table.remove(buf, pos + 1)
-			resetHistoryNavigation()
-			redrawLine()
+			commitEdit()
 		end
 	end
 
 	-- Ctrl A, home
 	local function handleHome()
 		pos = 0
+		invalidateCompletion()
 		redrawLine()
 	end
 
 	-- Ctrl E, end
 	local function handleEnd()
 		pos = #buf
+		invalidateCompletion()
 		redrawLine()
 	end
 
@@ -331,8 +379,8 @@ function readline:read(skipPromptDraw)
 		if pos > 0 then
 			local ch = buf[pos]
 			pos = pos - 1
-			cursorLeft(session, displayWidth(ch))
-			curRelRow, curRelCol = relPos(promptW + bufferWidth(1, pos))
+			invalidateCompletion()
+			cursor(session, displayWidth(ch), "D")
 		end
 	end
 
@@ -340,9 +388,91 @@ function readline:read(skipPromptDraw)
 		if pos < #buf then
 			local ch = buf[pos + 1]
 			pos = pos + 1
-			cursorRight(session, displayWidth(ch))
-			curRelRow, curRelCol = relPos(promptW + bufferWidth(1, pos))
+			invalidateCompletion()
+			cursor(session, displayWidth(ch), "C")
 		end
+	end
+
+	-- ALT+B/CTRL + arrowleft
+	local function wordLeft()
+		if pos > 0 then
+			local start = skipBack(skipBack(pos, NOT_WORD), WORD)
+			cursor(session, bufferWidth(start + 1, pos), "D")
+			pos = start
+			invalidateCompletion()
+		end
+	end
+
+	-- ALT+F/CTRL + arrowright
+	local function wordRight()
+		if pos < #buf then
+			local stop = wordEndForward(pos)
+			cursor(session, bufferWidth(pos + 1, stop), "C")
+			pos = stop
+			invalidateCompletion()
+		end
+	end
+
+	-- ALT+L / U / C
+	local function mapWord(first, rest)
+		local s, e = findWordEndForward()
+		if not s or (rest and s >= e) then return end
+
+		saveUndo()
+		for k = s + 1, e do
+			buf[k] = (rest and k == s + 1 and rest or first)(buf[k])
+		end
+
+		pos = e
+		commitEdit()
+	end
+
+	-- I dont really use it but CTRL+T
+	local function transposeChars()
+		if #buf < 2 then return end
+
+		local i = math.min(pos, #buf - 1)
+		if i < 1 then return end
+
+		saveUndo()
+		buf[i], buf[i + 1] = buf[i + 1], buf[i]
+		pos = i + 1
+		commitEdit()
+	end
+
+	-- This is a big guy, ALT+T
+	local function transposeWords()
+		local e2
+		if isWord(buf[pos]) and isWord(buf[pos + 1]) then
+			-- in a word
+			e2 = skipForward(pos, WORD)
+		else
+			local s = skipForward(pos, NOT_WORD)
+			e2 = s < #buf and skipForward(s, WORD) or pos
+		end
+
+		-- Fix
+		e2 = skipBack(e2, NOT_WORD)
+		if e2 == 0 then return end
+
+		local s2 = skipBack(e2, WORD)
+		local e1 = skipBack(s2, NOT_WORD)
+		if e1 == 0 then return end
+
+		local s1 = skipBack(e1, WORD)
+
+		saveUndo()
+
+		local newSegment = {}
+		appendRange(newSegment, s2 + 1, e2)
+		appendRange(newSegment, e1 + 1, s2)
+		appendRange(newSegment, s1 + 1, e1)
+
+		removeRange(s1, e2)
+		for k = 1, #newSegment do table.insert(buf, s1 + k, newSegment[k]) end
+
+		pos = s1 + #newSegment
+		commitEdit()
 	end
 
 	-- Ctrl D
@@ -352,52 +482,14 @@ function readline:read(skipPromptDraw)
 		else
 			saveUndo()
 			table.remove(buf, pos + 1)
-			resetHistoryNavigation()
-			redrawLine()
-		end
-	end
-
-	-- CTRL+W
-	local function killWord()
-		local start = pos
-		while start > 0 and buf[start]:match("[A-Za-z]") do
-			start = start - 1
-		end
-		if start < pos then
-			saveUndo()
-			killRange(start, pos)
-			resetHistoryNavigation()
-		end
-	end
-
-	-- CTRL+K
-	local function killToEnd()
-		if pos < #buf then
-			saveUndo()
-			killRange(pos, #buf)
-			resetHistoryNavigation()
-		end
-	end
-
-	-- CTRL+U
-	local function killToStart()
-		if pos > 0 then
-			saveUndo()
-			killRange(0, pos)
-			resetHistoryNavigation()
+			commitEdit()
 		end
 	end
 
 	-- CTRL+Y
 	local function paste()
 		if killRing and killRing ~= "" then
-			saveUndo()
-			local pasted = {}
-			for c in utf8_chars(killRing) do pasted[#pasted + 1] = c end
-			for i = #pasted, 1, -1 do table.insert(buf, pos + 1, pasted[i]) end
-
-			pos = pos + #pasted
-			resetHistoryNavigation()
+			insertText(killRing)
 			redrawLine()
 		end
 	end
@@ -422,7 +514,6 @@ function readline:read(skipPromptDraw)
 		session.tty:clear()
 		session:write_str(prompt)
 		anchorRow, anchorCol = 1, 1
-		curRelRow, curRelCol = relPos(promptW)
 		redrawLine()
 	end
 
@@ -433,32 +524,26 @@ function readline:read(skipPromptDraw)
 
 	-- My life is easier
 	local handlers = {
-		editing = {
-			[8] = handleBackspace,
-			[127] = handleDelete,
-			[4] = handleCtrlD,
-			[23] = killWord,
-			[11] = killToEnd,
-			[21] = killToStart,
-			[25] = paste,
-			[31] = undo,
-		},
+		[8] = handleBackspace,                                                   -- Backspace
+		[127] = handleDelete,                                                    -- Delete
+		[4] = handleCtrlD,                                                       -- Ctrl+D
+		[23] = function() killRange(skipBack(skipBack(pos, SPACE), "[^%s]"), pos) end, -- Ctrl+W
+		[11] = function() killRange(pos, #buf) end,                              -- Ctrl+K
+		[21] = function() killRange(0, pos) end,                                 -- Ctrl+U
+		[25] = paste,                                                            -- Ctrl+Y
+		[31] = undo,                                                             -- Ctrl+_
+		[20] = transposeChars,                                                   -- Ctrl+T
+		[1] = handleHome,                                                        -- Ctrl+A / Home
+		[5] = handleEnd,                                                         -- Ctrl+E / End
+		[2] = moveLeft,                                                          -- Ctrl+B / Left
+		[6] = moveRight,                                                         -- Ctrl+F / Right
+		[16] = historyUp,                                                        -- Ctrl+P / Up
+		[14] = historyDown,                                                      -- Ctrl+N / Down
+		[9] = complete,                                                          -- Tab
+		[12] = clearScreen,                                                      -- Ctrl+L
+		[13] = handleEnter,                                                      -- Enter
 
-		navigation = {
-			[1] = handleHome,
-			[5] = handleEnd,
-			[2] = moveLeft,
-			[6] = moveRight,
-			[16] = historyUp,
-			[14] = historyDown,
-		},
-
-		commands = {
-			[9] = complete,
-			[12] = clearScreen,
-			[13] = handleEnter,
-		},
-
+		-- extended ones
 		keys = {
 			[200] = historyUp,
 			[208] = historyDown,
@@ -470,34 +555,68 @@ function readline:read(skipPromptDraw)
 		},
 	}
 
+	local ctrlHandlers = { -- Ctrl/Alt + arrow
+		[203] = wordLeft,
+		[205] = wordRight,
+	}
+
+	local altHandlers = {
+		[102] = wordRight,                                                               -- Alt+F
+		[98] = wordLeft,                                                                 -- Alt+B
+		[100] = function() killRange(pos, wordEndForward(pos)) end,                      -- Alt+D
+		[116] = transposeWords,                                                          -- Alt+T
+		[92] = function() killRange(skipBack(pos, SPACE), skipForward(pos, SPACE), false) end, -- Alt+\
+		[108] = function() mapWord(string.lower) end,                                    -- Alt+L
+		[117] = function() mapWord(string.upper) end,                                    -- Alt+U
+		[99] = function() mapWord(string.lower, string.upper) end,                       -- Alt+C
+	}
+
 	local disc = {}
 
+	-- So glad tty handles this now
 	function disc.onKeyDown(_, _, char, code)
-		if done then return true end
-		if session.attributes.xoff then return true end
+		if done or session.attributes.xoff then return true end
+
+		if char == 0 and code == 29 then
+			ctrlHeld = true; return true
+		end
+
+		if char == 0 and code == 56 then
+			altHeld = true; return true
+		end
 
 		if completionRequested then
 			if not completion then
 				completion = require("ksh.readline.completion")
 			end
-		else
-			if completion then
-				package.loaded["ksh.readline.completion"] = nil
-				completion = nil
-				cycle.list = nil
-			end
+		elseif completion then
+			package.loaded["ksh.readline.completion"] = nil
+			completion = nil
+			cycle.list = nil
 		end
 
 		if char == 0 then
+			local modHandler = (ctrlHeld or altHeld) and ctrlHandlers[code]
+			if modHandler then
+				modHandler(); return true
+			end
+
 			local handler = handlers.keys[code]
 			if handler then handler() end
 			return true
 		end
 
-		local handler = handlers.editing[char] or handlers.navigation[char] or handlers.commands[char]
+		if altHeld then
+			local lower = char >= 65 and char <= 90 and char + 32 or char
+			local handler = altHandlers[lower]
+			if handler then
+				handler(); return true
+			end
+		end
+
+		local handler = handlers[char]
 		if handler then
-			handler()
-			return true
+			handler(); return true
 		end
 
 		if char < 32 then
@@ -511,18 +630,22 @@ function readline:read(skipPromptDraw)
 		end
 
 		local ch = (char > 255 and unicode.char or string.char)(char)
-		saveUndo()
-		table.insert(buf, pos + 1, ch)
-		pos = pos + 1
-		resetHistoryNavigation()
-
+		insertText(ch)
 		if pos == #buf then
 			if session.attributes.echo then
 				session:write_str(ch)
 			end
-			curRelRow, curRelCol = relPos(promptW + bufferWidth(1, pos))
 		else
 			redrawLine()
+		end
+		return true
+	end
+
+	function disc.onKeyUp(_, _, char, code)
+		if code == 29 then
+			ctrlHeld = false
+		elseif code == 56 then
+			altHeld = false
 		end
 		return true
 	end
@@ -534,30 +657,13 @@ function readline:read(skipPromptDraw)
 		-- So no multi-line paste for you (WHY DOES IT ARRIVE AS SEPERATE EVENTS)
 		text = text:gsub("\r\n", "\n"):gsub("\r", "\n")
 
-		local pasted = {}
-		for c in utf8_chars(text) do
-			pasted[#pasted + 1] = c
-		end
+		insertText(text)
 
-		saveUndo()
-		for i = #pasted, 1, -1 do
-			table.insert(buf, pos + 1, pasted[i])
-		end
-
-		pos = pos + #pasted
-		resetHistoryNavigation()
-
-		local lineEnd = nil
 		for i, c in ipairs(buf) do
 			if c == "\n" then
-				lineEnd = i
-				break
+				finish(table.concat(buf, "", 1, i - 1))
+				return true
 			end
-		end
-
-		if lineEnd then
-			finish(table.concat(buf, "", 1, lineEnd - 1))
-			return true
 		end
 
 		redrawLine()
