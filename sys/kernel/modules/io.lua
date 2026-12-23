@@ -15,6 +15,9 @@ local io = {}
 -- getTimeout, setTimeout, writeln, ...) yes I know its alot and yes I use them
 local descriptorMethods = {}
 
+-- Cache thingy for fds
+local shimCache = setmetatable({}, { __mode = "k" })
+
 -- dups exist for real
 local descriptorMt = {
     __index = function(desc, key)
@@ -28,10 +31,20 @@ local descriptorMt = {
         end
         local fn = target[key]
         if type(fn) == "function" then
+            local cached = shimCache[target]
+            local entry = cached and cached[key]
+            if entry and entry.fn == fn then
+                return entry.shim
+            end
             -- shim
-            return function(_, ...)
+            local shim = function(_, ...)
                 return fn(target, ...)
             end
+            
+            cached = cached or {}
+            cached[key] = { fn = fn, shim = shim }
+            shimCache[target] = cached
+            return shim
         end
         return fn
     end,
@@ -242,6 +255,20 @@ end
 
 -- Pulls count of bytes
 local function streamTake(self, count)
+    -- Faster
+    do
+        local chunk = self._buf[self._head]
+        if chunk ~= nil then
+            local available = #chunk - self._headOffset
+            if count ~= nil and count <= available then
+                local result = chunk:sub(self._headOffset + 1, self._headOffset + count)
+                self._headOffset = self._headOffset + count
+                streamCompact(self)
+                return result
+            end
+        end
+    end
+
     local out = {}
     local remaining = count -- nil means "take everything unread"
 
@@ -425,6 +452,21 @@ end
 
 -- Counts queue
 local function pipeTake(self, count)
+    -- Faster
+    do
+        local chunk = self._buf[self._head]
+        if chunk ~= nil then
+            local available = #chunk - self._headOffset
+            if count ~= nil and count <= available then
+                local result = chunk:sub(self._headOffset + 1, self._headOffset + count)
+                self._headOffset = self._headOffset + count
+                self._size = self._size - count
+                pipeCompact(self)
+                return result
+            end
+        end
+    end
+
     local out = {}
     local remaining = count -- nil means "take everything"
 

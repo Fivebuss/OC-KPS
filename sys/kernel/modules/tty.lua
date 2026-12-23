@@ -44,20 +44,31 @@ local mmin = math.min
 local sfind, ssub = string.find, string.sub
 local tconcat = table.concat
 
+local aliases = {
+    [200] = "\27[A", [208] = "\27[B", [205] = "\27[C", [203] = "\27[D", [211] = "\27[3~",
+}
+
 function tty.new(gpu, keyboard_addrs)
     local emu
+    local methodCache = {}
     local self = setmetatable({}, {
         __index = function(_, key)
+            local cached = methodCache[key]
+            if cached ~= nil then return cached end
+
             local value = emu[key]
             if type(value) == "function" then
-                return function(_, ...) return value(emu, ...) end
+                local bound = function(_, ...) return value(emu, ...) end
+                methodCache[key] = bound
+                return bound
             end
             return value
         end,
     })
 
     self.isTTY = true
-    self.attributes = { echo = true, line = true, raw = false, cursor = true, xoff = false, tostop = false }
+    self.attributes = term.defaultAttributes()
+    self.attributes.tostop = false
     self.disabled = {}
     self.attachedUids = {}
     self.onSignal = nil
@@ -77,10 +88,6 @@ function tty.new(gpu, keyboard_addrs)
     self.reader.isTTY = true
     self.writer.isTTY = true
     self.reader._pipe.isTTY = true
-
-    local aliases = {
-        [200] = "\27[A", [208] = "\27[B", [205] = "\27[C", [203] = "\27[D", [211] = "\27[3~",
-    }
 
     -- Key handling is goofy with this event library. May change
     function self:onKeyDown(char, code)

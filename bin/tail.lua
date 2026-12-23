@@ -1,8 +1,11 @@
 -- /bin/tail.lua
 local filesystem = require("filesystem")
 
+local FAST_SEEK_MODE = true
 local DEFAULT_LINES = 10
 local READ_CHUNK_SIZE = 4096
+local YIELD_CHUNKS = 16
+local YIELD_LINES = 32
 
 local modeLines = true
 local modeCount = DEFAULT_LINES
@@ -92,6 +95,148 @@ local function yield()
     return stopLoop
 end
 
+-- Oh boy! Lets do the funny seek thing
+local function trySeek(handle, whence, offset)
+    if type(handle.seek) ~= "function" then
+        return nil
+    end
+
+    local ok, pos = pcall(handle.seek, handle, whence, offset)
+
+    if not ok or type(pos) ~= "number" or pos ~= pos or pos == math.huge then
+        return nil
+    end
+
+    return pos
+end
+
+local function getFileSize(handle)
+    return trySeek(handle, "end", 0)
+end
+
+local function seekTailBytesHandle(handle, size, count)
+    if count == 0 or size == 0 then
+        return true
+    end
+
+    local take = math.min(size, count)
+    local pos = trySeek(handle, "end", -take)
+
+    if pos ~= size - take then
+        return false
+    end
+
+    local remaining = size - pos
+    local chunkCount = 0
+
+    while remaining > 0 and not stopLoop do
+        local chunk = handle:read(math.min(READ_CHUNK_SIZE, remaining))
+
+        if not chunk or #chunk == 0 then
+            break
+        end
+
+        if not io.write(chunk) then
+            break
+        end
+
+        remaining = remaining - #chunk
+        chunkCount = chunkCount + 1
+
+        if remaining > 0 and chunkCount % YIELD_CHUNKS == 0 and yield() then
+            break
+        end
+    end
+
+    return true
+end
+
+-- Fast? 
+local function seekTailLinesHandle(handle, size, count)
+    if count == 0 or size == 0 then
+        return true
+    end
+
+    local fromEnd = 0
+    local blocks = {}
+    local newlineCount = 0
+    local chunkCount = 0
+    local endsWithNewline = nil
+
+    while fromEnd < size and not stopLoop do
+        local blockSize = math.min(READ_CHUNK_SIZE, size - fromEnd)
+        local nextEnd = fromEnd + blockSize
+
+        if trySeek(handle, "end", -nextEnd) ~= size - nextEnd then
+            return false
+        end
+
+        local block = ""
+
+        while #block < blockSize do
+            local piece = handle:read(blockSize - #block)
+
+            if not piece or #piece == 0 then
+                return false
+            end
+
+            block = block .. piece
+        end
+
+        fromEnd = nextEnd
+        blocks[#blocks + 1] = block
+        newlineCount = newlineCount + select(2, block:gsub("\n", ""))
+        chunkCount = chunkCount + 1
+
+        if endsWithNewline == nil then
+            endsWithNewline = block:sub(-1) == "\n"
+        end
+
+        local needed = count + (endsWithNewline and 1 or 0)
+
+        if newlineCount >= needed then
+            break
+        end
+
+        if chunkCount % YIELD_CHUNKS == 0 and yield() then
+            return true
+        end
+    end
+
+    if stopLoop then
+        return true
+    end
+
+    local parts = {}
+
+    -- Whoops forgot
+    for j = #blocks, 1, -1 do
+        parts[#parts + 1] = blocks[j]
+    end
+
+    local suffix = table.concat(parts)
+    local needed = count + (endsWithNewline and 1 or 0)
+    local startIdx = 1
+
+    if newlineCount >= needed then
+        local found = 0
+
+        for p = #suffix, 1, -1 do
+            if suffix:byte(p) == 10 then
+                found = found + 1
+
+                if found == needed then
+                    startIdx = p + 1
+                    break
+                end
+            end
+        end
+    end
+
+    io.write(suffix:sub(startIdx))
+    return true
+end
+
 -- This is problematic as a really bigass line can cause issues but its fine
 local function tailLinesHandle(handle, count)
     if count == 0 then
@@ -100,6 +245,7 @@ local function tailLinesHandle(handle, count)
 
     local lines = {}
     local total = 0
+    local lineCount = 0
 
     local function saveLine(line)
         total = total + 1
@@ -155,8 +301,9 @@ local function tailLinesHandle(handle, count)
         end
 
         saveLine(line)
+        lineCount = lineCount + 1
 
-        if yield() then
+        if lineCount % YIELD_LINES == 0 and yield() then
             break
         end
     end
@@ -180,6 +327,8 @@ local function tailBytesHandle(handle, count)
     local chunks = {}
     local totalBytes = 0
     local firstChunk = 1
+    local lastChunk = 0
+    local chunkCount = 0
 
     while not stopLoop do
         local chunk = handle:read(READ_CHUNK_SIZE)
@@ -188,10 +337,11 @@ local function tailBytesHandle(handle, count)
             break
         end
 
-        chunks[#chunks + 1] = chunk
+        lastChunk = lastChunk + 1
+        chunks[lastChunk] = chunk
         totalBytes = totalBytes + #chunk
 
-        while totalBytes > count and firstChunk <= #chunks do
+        while totalBytes > count and firstChunk <= lastChunk do
             local excess = totalBytes - count
             local first = chunks[firstChunk]
 
@@ -205,12 +355,14 @@ local function tailBytesHandle(handle, count)
             end
         end
 
-        if yield() then
+        chunkCount = chunkCount + 1
+
+        if chunkCount % YIELD_CHUNKS == 0 and yield() then
             break
         end
     end
 
-    for j = firstChunk, #chunks do
+    for j = firstChunk, lastChunk do
         local chunk = chunks[j]
 
         if chunk and not io.write(chunk) then
@@ -223,6 +375,7 @@ local function processStdin()
     if modeLines then
         local lines = {}
         local nextLine = 1
+        local lineCount = 0
 
         while not stopLoop do
             local line, _, noNewline = io.read("l")
@@ -242,7 +395,9 @@ local function processStdin()
                 end
             end
 
-            if yield() then
+            lineCount = lineCount + 1
+
+            if lineCount % YIELD_LINES == 0 and yield() then
                 break
             end
         end
@@ -256,6 +411,8 @@ local function processStdin()
         local chunks = {}
         local totalBytes = 0
         local firstChunk = 1
+        local lastChunk = 0
+        local chunkCount = 0
 
         while not stopLoop do
             local chunk = io.read(READ_CHUNK_SIZE)
@@ -264,10 +421,12 @@ local function processStdin()
                 break
             end
 
-            chunks[#chunks + 1] = chunk
+            lastChunk = lastChunk + 1
+            chunks[lastChunk] = chunk
             totalBytes = totalBytes + #chunk
 
-            while totalBytes > modeCount and firstChunk <= #chunks do
+            -- Chunks cause issues sometimes tbh
+            while totalBytes > modeCount and firstChunk <= lastChunk do
                 local excess = totalBytes - modeCount
                 local first = chunks[firstChunk]
 
@@ -281,12 +440,14 @@ local function processStdin()
                 end
             end
 
-            if yield() then
+            chunkCount = chunkCount + 1
+
+            if chunkCount % YIELD_CHUNKS == 0 and yield() then
                 break
             end
         end
 
-        for j = firstChunk, #chunks do
+        for j = firstChunk, lastChunk do
             if chunks[j] and not io.write(chunks[j]) then
                 break
             end
@@ -328,10 +489,47 @@ local function processFile(rawArg)
     end
 
     local ok, err = pcall(function()
-        if modeLines then
-            tailLinesHandle(handle, modeCount)
-        else
-            tailBytesHandle(handle, modeCount)
+        local fast = false
+
+        if FAST_SEEK_MODE and modeCount > 0 then
+            local size = getFileSize(handle)
+
+            if size then
+                if modeLines then
+                    fast = seekTailLinesHandle(handle, size, modeCount)
+                else
+                    fast = seekTailBytesHandle(handle, size, modeCount)
+                end
+            end
+        end
+
+        -- please work
+        if not fast then
+            if trySeek(handle, "set", 0) == 0 then
+                if modeLines then
+                    tailLinesHandle(handle, modeCount)
+                else
+                    tailBytesHandle(handle, modeCount)
+                end
+            else
+                local fallback, fallbackReason = io.open(fullPath, "rb")
+                    or io.open(fullPath, "r")
+
+                if fallback then
+                    if modeLines then
+                        tailLinesHandle(fallback, modeCount)
+                    else
+                        tailBytesHandle(fallback, modeCount)
+                    end
+
+                    fallback:close()
+                else
+                    io.writelnError(
+                        "tail: " .. rawArg .. ": Cannot open file: " ..
+                        tostring(fallbackReason)
+                    )
+                end
+            end
         end
 
         io.flush()

@@ -1119,7 +1119,7 @@ local function runPipeline(parsedSegments, tempAssigns, getenv)
     local segCount = #parsedSegments
     local pipes = {}
     for i = 1, segCount - 1 do
-        pipes[i] = io.newPipe(polaris.scheduler, 2048)
+        pipes[i] = io.newPipe(polaris.scheduler, 4096)
     end
 
     local results = {}
@@ -1550,7 +1550,7 @@ end
 
 -- Substitution stuff
 captureSubshell = function(tokens, getenv)
-    local pipe = io.newPipe(polaris.scheduler, 2048)
+    local pipe = io.newPipe(polaris.scheduler, 4096)
     local status = 0
     spawnSubshell(tokens, {
         stdout = pipe,
@@ -3269,7 +3269,7 @@ runCommandString = function(command, wantOutput)
 
     local stdin, stdout, stderr, pipe
     if wantOutput then
-        pipe = io.newPipe(polaris.scheduler, 2048)
+        pipe = io.newPipe(polaris.scheduler, 4096)
         stdin = guardedReader(readerPassthrough(process.input()), process.SIG.TTIN)
         stdout = pipe
     else

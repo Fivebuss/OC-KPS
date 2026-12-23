@@ -468,10 +468,12 @@ function buffer:readBytesOrChars(readChunk, n)
         sub = unicode.sub
     end
 
-    local data = ""
+    -- Why concat?
+    local parts = {}
+    local partsN = 0
+    local current_data_len = 0
 
     while true do
-        local current_data_len = len(data)
         local needed = n - current_data_len
 
         if needed < 1 then
@@ -488,7 +490,7 @@ function buffer:readBytesOrChars(readChunk, n)
                     return result, reason
                 else
                     -- EOF.
-                    return current_data_len > 0 and data or nil
+                    return current_data_len > 0 and table.concat(parts, "", 1, partsN) or nil
                 end
             end
         end
@@ -505,7 +507,9 @@ function buffer:readBytesOrChars(readChunk, n)
             end
         end
 
-        data = data .. splice
+        partsN = partsN + 1
+        parts[partsN] = splice
+        current_data_len = current_data_len + len(splice)
         self.bufferRead = string.sub(
             self.bufferRead,
             #splice + 1
@@ -516,7 +520,7 @@ function buffer:readBytesOrChars(readChunk, n)
         end
     end
 
-    return data
+    return table.concat(parts, "", 1, partsN)
 end
 
 function buffer:readAll(readChunk)

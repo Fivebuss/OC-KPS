@@ -3,6 +3,8 @@ local filesystem = require("filesystem")
 
 local DEFAULT_LINES = 10
 local READ_CHUNK_SIZE = 4096
+local YIELD_CHUNKS = 16
+local YIELD_LINES = 32
 
 local modeLines = true
 local modeCount = DEFAULT_LINES
@@ -95,6 +97,8 @@ local function yield()
 end
 
 local function headBytesHandle(handle, remaining)
+    local chunkCount = 0
+
     while remaining > 0 and not stopLoop do
         local chunk = handle:read(math.min(READ_CHUNK_SIZE, remaining))
 
@@ -107,8 +111,9 @@ local function headBytesHandle(handle, remaining)
         end
 
         remaining = remaining - #chunk
+        chunkCount = chunkCount + 1
 
-        if remaining > 0 and yield() then
+        if remaining > 0 and chunkCount % YIELD_CHUNKS == 0 and yield() then
             break
         end
     end
@@ -183,6 +188,8 @@ local function linesHandle(handle, remaining)
         readLine = lineReader(handle)
     end
 
+    local lineCount = 0
+
     while remaining > 0 and not stopLoop do
         local line = readLine()
 
@@ -195,8 +202,9 @@ local function linesHandle(handle, remaining)
         end
 
         remaining = remaining - 1
+        lineCount = lineCount + 1
 
-        if remaining > 0 and yield() then
+        if remaining > 0 and lineCount % YIELD_LINES == 0 and yield() then
             break
         end
     end
@@ -207,6 +215,7 @@ local function processStdin()
 
     if modeLines then
         local lines = {}
+        local lineCount = 0
 
         while remaining > 0 and not stopLoop do
             local line, _, noNewline = io.read("l")
@@ -219,11 +228,10 @@ local function processStdin()
                 noNewline and line or (line .. "\n")
 
             remaining = remaining - 1
+            lineCount = lineCount + 1
 
-            if remaining > 0 then
-                if yield() then
-                    break
-                end
+            if remaining > 0 and lineCount % YIELD_LINES == 0 and yield() then
+                break
             end
         end
 
@@ -231,6 +239,8 @@ local function processStdin()
             io.write(table.concat(lines))
         end
     else
+        local chunkCount = 0
+
         while remaining > 0 and not stopLoop do
             local chunk = io.read(math.min(READ_CHUNK_SIZE, remaining))
 
@@ -243,11 +253,10 @@ local function processStdin()
             end
 
             remaining = remaining - #chunk
+            chunkCount = chunkCount + 1
 
-            if remaining > 0 then
-                if yield() then
-                    break
-                end
+            if remaining > 0 and chunkCount % YIELD_CHUNKS == 0 and yield() then
+                break
             end
         end
     end

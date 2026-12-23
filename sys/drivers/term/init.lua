@@ -47,6 +47,11 @@ local function cfg(key)
     return polaris and polaris.config and polaris.config[key]
 end
 
+local function defaultAttributes()
+    return { echo = true, line = true, raw = false, cursor = true, xoff = false }
+end
+term.defaultAttributes = defaultAttributes
+
 -- I hate GPU palletes
 local function resolveColor(value, paletteIndex, colors)
     if type(paletteIndex) == "number" and colors[paletteIndex + 1] then
@@ -411,21 +416,24 @@ end
 -- Kindly use console driver as this needs a provided gpu.
 -- Or dont, once I add pts/pty
 function term.new(gpu, disc)
-    local attributes = disc and disc.attributes or
-        { echo = true, line = true, raw = false, cursor = true, xoff = false }
+    local attributes = disc and disc.attributes or defaultAttributes()
     local disabled = disc and disc.disabled or {}
 
-    local colors = {}
-    for i, color in ipairs(color_profiles[1]) do
-        colors[i] = color
-    end
+    local colors = color_profiles[1]
     if type(cfg("tty.profile")) == "number" then
         colors = color_profiles[cfg("tty.profile")] or color_profiles[1]
     end
-    if type(cfg("tty.colors")) == "string" then
-        for color in cfg("tty.colors"):gmatch("[^,]+") do
+    local colorOverrides = cfg("tty.colors")
+    if type(colorOverrides) == "string" then
+        local overridden
+        for color in colorOverrides:gmatch("[^,]+") do
             local idx, col = color:match("(%x):(%x%x%x%x%x%x)")
             if idx and col then
+                if not overridden then
+                    overridden = {}
+                    for i, c in ipairs(colors) do overridden[i] = c end
+                    colors = overridden
+                end
                 idx = tonumber(idx, 16) + 1
                 colors[idx] = tonumber(col, 16) or colors[idx]
             end
