@@ -11,6 +11,7 @@ local modeLines = true
 local modeCount = DEFAULT_LINES
 local fileArgs = {}
 local stopLoop = false
+local follow = false
 
 process.self().setHandle(process.SIG.INT, function()
     stopLoop = true
@@ -35,17 +36,20 @@ local function setMode(option, value)
     if option == "-n" then
         modeLines = true
         modeCount = parseCount(value, "lines", value)
-    else
+    elseif option == "-c" then
         modeLines = false
         modeCount = parseCount(value, "bytes", value)
+    elseif option == "-f" then
+        follow = true
     end
 end
 
 for _, a in ipairs(args) do
     if a == "--help" then
-        io.writeln("Usage: tail [-n N] [-c N] [FILE...]")
+        io.writeln("Usage: tail [-f] [-n N] [-c N] [FILE...]")
         io.writeln("Outputs the last N bytes or lines of FILE(s)")
         io.writeln("If no FILE is given, or if FILE is -, in which case it will tail until EOF")
+        io.writeln("  -f, follow file updates")
         io.writeln("  -n N, number of lines to output")
         io.writeln("  -c N, number of bytes to output")
         io.writeln("tail -- ; skips parsing options entirely (So filenames can start with -)")
@@ -63,6 +67,8 @@ while i <= #args do
             fileArgs[#fileArgs + 1] = args[j]
         end
         break
+    elseif a == "-f" then
+        follow = true
     elseif a == "-n" or a == "-c" then
         i = i + 1
 
@@ -151,7 +157,7 @@ local function seekTailBytesHandle(handle, size, count)
     return true
 end
 
--- Fast? 
+-- Fast?
 local function seekTailLinesHandle(handle, size, count)
     if count == 0 or size == 0 then
         return true
@@ -533,6 +539,25 @@ local function processFile(rawArg)
         end
 
         io.flush()
+
+        -- Yay you can follow
+        if follow and not stopLoop and rawArg ~= "-" then
+            while not stopLoop do
+                local ok, added = polaris.call("watch", fullPath)
+                if not ok then break end
+
+                local f = io.open(fullPath, "rb") or io.open(fullPath, "r")
+                if not f then break end
+
+                f:seek("end", -(added or 0))
+                local data = f:read(added)
+                if data then
+                    io.write(data)
+                    io.flush()
+                end
+                f:close()
+            end
+        end
     end)
 
     handle:close()

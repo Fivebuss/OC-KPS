@@ -225,6 +225,10 @@ function scheduler.sendData(cid, value)
         return false
     end
 
+    if t.pendingSignal == scheduler.SIG.INT or t.pendingSignal == scheduler.SIG.HUP or t.pendingSignal == scheduler.SIG.PIPE then
+        return false
+    end
+
     -- I need this bad
     inputPush(t, value)
 
@@ -323,8 +327,16 @@ function scheduler.signal(cid, sig, ...)
         if t.eventFilter then
             t.eventFilter = nil
             t.eventDeadline = nil
-            t.resumeArgs = nil
         end
+    end
+    t.hasResume = false
+    t.resumeVal = nil
+    t.resumeArgs = nil
+
+    if sig == scheduler.SIG.INT or sig == scheduler.SIG.HUP or sig == scheduler.SIG.PIPE then
+        t.inputQueue = nil
+        t.inputHead = nil
+        t.inputCount = nil
     end
     return true
 end

@@ -101,6 +101,17 @@ local function call(syscall, ...)
 
     local reply = scheduler.waitForInput()
 
+    -- This cant be good
+    if reply == "INT" or reply == "HUP" or reply == "PIPE" then
+        scheduler.sendData(kernelUid, {
+            caller = callerUid,
+            syscall = "unwatch",
+            args = table.pack(args[1]),
+            n = 1,
+        })
+        return nil, "interrupted"
+    end
+
     if not reply or type(reply) ~= "table" then
         error(
             "Syscall: " .. tostring(syscall) ..
@@ -166,6 +177,22 @@ polaris.syscalls.service = function(_, action, name)
         error("service: unknown action '" .. tostring(action) .. "'", 0)
     end
     return polaris.services[action](name)
+end
+
+polaris.syscalls.watch = function(ctx, path)
+    local caller = ctx and ctx.caller
+    if not caller then return nil, "no caller" end
+    if type(path) ~= "string" then return nil, "bad path" end
+    polaris.io.watch(path, caller)
+end
+
+polaris.syscalls.unwatch = function(ctx, path)
+    local caller = ctx and ctx.caller
+    if not caller then return end
+
+    if type(path) == "string" then
+        polaris.io.unwatch(path, caller)
+    end
 end
 
 return call

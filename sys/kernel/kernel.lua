@@ -21,6 +21,10 @@ local function dispatch(req)
         return { ok = false, err = packed[2] }
     end
 
+    if packed.n == 1 then
+        return nil
+    end
+
     -- Do the thing
     local vals, n = {}, packed.n - 1
     for i = 1, n do
@@ -99,7 +103,7 @@ local function kernelProcess()
             local req = msg
             local reply = dispatch(req)
 
-            if req.caller then
+            if req.caller and reply then
                 scheduler.sendData(req.caller, reply)
             end
         end

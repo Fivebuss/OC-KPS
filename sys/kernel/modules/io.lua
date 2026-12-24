@@ -40,7 +40,7 @@ local descriptorMt = {
             local shim = function(_, ...)
                 return fn(target, ...)
             end
-            
+
             cached = cached or {}
             cached[key] = { fn = fn, shim = shim }
             shimCache[target] = cached
@@ -150,13 +150,57 @@ end
 -- Filesystem operations
 local fsStreamMt = { __index = {} }
 
+local watchers = {}
+local watchCount = 0
+
+-- You can now watch things
+local function notifyWatchers(path, len)
+    local list = watchers[path]
+    if not list then return end
+    watchers[path] = nil
+    watchCount = watchCount - 1
+
+    local scheduler = polaris.scheduler
+    local reply = { ok = true, n = 2, vals = { true, len } }
+    for pid in pairs(list) do
+        scheduler.sendData(pid, reply)
+    end
+end
+
+function io.watch(path, pid)
+    path = filesystem.canonical(path)
+    local list = watchers[path]
+    if not list then
+        list = {}
+        watchers[path] = list
+        watchCount = watchCount + 1
+    end
+    list[pid] = true
+end
+
+function io.unwatch(path, pid)
+    path = filesystem.canonical(path)
+    local list = watchers[path]
+    if not list then return end
+
+    list[pid] = nil
+    if not next(list) then
+        watchers[path] = nil
+        watchCount = watchCount - 1
+    end
+end
+
 function fsStreamMt.__index:read(n)
     -- buffer raw
     return self._handle:read(n)
 end
 
 function fsStreamMt.__index:write(data)
-    return self._handle:write(data)
+    local result, reason = self._handle:write(data)
+    if result and watchCount > 0 and self._path then
+        notifyWatchers(self._path, #data)
+    end
+    return result, reason
 end
 
 function fsStreamMt.__index:seek(whence, offset)
@@ -190,7 +234,8 @@ local function newFileStream(path, mode)
     if not handle then
         return nil, reason
     end
-    return setmetatable({ _handle = handle }, fsStreamMt)
+    local watchedPath = mode:find("[wa+]") and filesystem.canonical(path) or nil
+    return setmetatable({ _handle = handle, _path = watchedPath }, fsStreamMt)
 end
 
 io.newFileStream = newFileStream
